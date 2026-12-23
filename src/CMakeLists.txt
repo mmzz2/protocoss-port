@@ -3,6 +3,7 @@ add_library(protocoss_core STATIC
     core/audio/mixer.cpp
     core/formats/font.cpp
     core/formats/image_bank.cpp
+    core/formats/map.cpp
     core/formats/vis.cpp
     core/fs/data_locator.cpp
     core/fs/game_data.cpp
@@ -12,9 +13,12 @@ add_library(protocoss_core STATIC
     core/system/retrace_clock.cpp
     core/video/vga.cpp
     game/engine.cpp
+    game/field.cpp
     game/game_main.cpp
+    game/game_state.cpp
     game/menu_key.cpp
     game/scenes/title.cpp
+    game/script_vm.cpp
 )
 target_include_directories(protocoss_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(protocoss_core PUBLIC SDL3::SDL3)

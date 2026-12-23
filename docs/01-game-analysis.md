@@ -130,7 +130,7 @@ START.EXE     CD → 하드디스크 복사 (Borland C++)
 | `LEV_PARA.LST` | 5,720 | 레벨 성장표 | 추정 |
 | `START.DAT` | 2,944 | 새 게임 초기 상태 (위치명, 파티 이름 포함) | 확인 |
 | `SAVE0~3.DAT` | 2,944 ×4 | 세이브 4슬롯. START.DAT와 같은 구조 | 확인(크기·내용) |
-| `AREA00~05.G&M` | 6개 | **이벤트 스크립트.** 헤더 u32(크기−6), u16 개수(47), 오프셋 테이블, 바이트코드. 대사는 평문이 아니다 | 추정 |
+| `AREA00~05.G&M` | 6개 | **이벤트 스크립트.** 본문은 XOR 0x7F 바이트코드 ([formats/script.md](formats/script.md)) | 확인 |
 | `AUTOANI.000~133` | 134개 | 맵별 자동 애니메이션 정의 | 추정 (오류 문자열 "in AutoAni") |
 | `ITEM_P/WEAPON_P/MAGICSHO.GUP` | | 상점 목록·가격 | 추정 |
 | `HOTEL.GUP` | 224 | 여관 | 추정 |
@@ -202,8 +202,8 @@ START.EXE     CD → 하드디스크 복사 (Borland C++)
 
 | 순위 | 항목 | 방법 |
 |---|---|---|
-| ★★★ | `G&M` 이벤트 스크립트: 명령 세트, 대사 인코딩, 플래그와 변수 | PROTOCOS.EXE의 로더·인터프리터 분석 + DOSBox 실행 관찰 |
-| ★★★ | `MAP`/`SOC`/`MDA`/`SDA` 구조: 타일 크기, 레이어, 충돌, 이벤트 트리거 | 로더 분석 + 렌더 결과를 스크린샷과 대조 |
+| ★★ | `G&M` 이벤트 스크립트: 형식·흐름 제어·변수는 **해결 (3a)**, 명령 일부의 의미와 대사 표시 규칙이 남음 | [formats/script.md](formats/script.md) |
+| ★★ | `MAP`/`SOC`/`MDA`/`SDA`: 구조와 그리기는 **해결 (3a)**, 칸 속성 비트·인물·트리거 필드가 남음 | [formats/map.md](formats/map.md) |
 | ~~★★★~~ | ~~`SPR`/`IMG`/`VIS` 픽셀 인코딩~~ | **해결 (1단계)**: [formats/](formats/README.md) |
 | ★★★ | 전투 규칙: 턴 순서, 데미지·명중 공식, AI, `MON_PARA`/`MON_GRP`/`LEV_PARA` 필드 | 전투 루틴 분석, DOSBox 디버거로 값 비교 |
 | ★★ | `MFA` 음악 포맷과 OPL 레지스터 사용 | 사운드 드라이버 루틴 분석, DOSBox OPL 캡처(DRO)와 대조 |

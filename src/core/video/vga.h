@@ -50,6 +50,8 @@ private:
 // 원본 그리기 함수. 좌표는 원본과 같은 가상 화면 좌표(보이는 영역 원점 = (16, 16)), page 는 VRAM 주소.
 // 플레인별 열 RLE 그림 (PROTOCOS.EXE 0x0002D11A)
 void DrawPlanarSprite(Vga& vga, int x, int y, const std::uint8_t* data, std::uint32_t page);
+// 8x8 맵 타일 (64바이트: 플레인 4개 x 8행 x 2바이트). x 는 4의 배수 (0x0002D19E)
+void DrawTile8(Vga& vga, int x, int y, const std::uint8_t* tile, std::uint32_t page);
 // 사각형 래치 복사, 원본 쪽이 kPageWrap 에서 감싼다. 줄당 (w/4 + 1)바이트 (0x0002CA5E)
 void CopyRectWrapSource(Vga& vga, int x, int y, int w, int h, std::uint32_t dst_page, std::uint32_t src_page);
 // 사각형 래치 복사, 대상 쪽이 kPageWrap 에서 감싼다. 줄당 (w/4)바이트 (0x0002CB5F)

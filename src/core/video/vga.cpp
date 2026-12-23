@@ -67,6 +67,18 @@ void DrawPlanarSprite(Vga& vga, int x, int y, const std::uint8_t* data, std::uin
     }
 }
 
+void DrawTile8(Vga& vga, int x, int y, const std::uint8_t* tile, std::uint32_t page) {
+    const std::uint32_t base = static_cast<std::uint32_t>(y) * kRowBytes + (static_cast<std::uint32_t>(x) >> 2) + page;
+    for (int plane = 0; plane < 4; ++plane) {
+        std::uint32_t a = base;
+        for (int row = 0; row < 8; ++row) {
+            vga.At(a, plane) = *tile++;
+            vga.At(a + 1, plane) = *tile++;
+            a += kRowBytes;
+        }
+    }
+}
+
 void CopyRectWrapSource(Vga& vga, int x, int y, int w, int h, std::uint32_t dst_page, std::uint32_t src_page) {
     const std::uint32_t row_bytes = (static_cast<std::uint32_t>(w) >> 2) + 1;
     const std::uint32_t base = static_cast<std::uint32_t>(y) * kRowBytes + (static_cast<std::uint32_t>(x) >> 2);

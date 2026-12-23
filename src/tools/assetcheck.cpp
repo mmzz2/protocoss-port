@@ -26,8 +26,12 @@
 #include "core/input/keyboard.h"
 #include "core/system/retrace_clock.h"
 #include "core/video/vga.h"
+#include "core/formats/map.h"
 #include "game/engine.h"
+#include "game/field.h"
+#include "game/game_state.h"
 #include "game/menu_key.h"
+#include "game/script_vm.h"
 #include "game/scenes/title.h"
 
 namespace {
@@ -251,6 +255,85 @@ int CommandTitleInput(const fs::GameData& data) {
     }
 }
 
+// 모든 지역의 모든 맵을 통째로 그려 CRC 를 낸다 (타일 그림을 플레인 순서에서 행 우선으로 풀어서).
+int CommandMaps(const fs::GameData& data) {
+    for (int area = 0; area < 6; ++area) {
+        char name[64];
+        auto read = [&](const char* fmt) {
+            std::snprintf(name, sizeof(name), fmt, area);
+            return data.Read(name);
+        };
+        auto mda = read("MAP/AREA%02d.MDA");
+        auto sda = read("MAP/AREA%02d.SDA");
+        auto map_file = read("MAP/AREA%02d.MAP");
+        auto soc = read("MAP/AREA%02d.SOC");
+        if (!mda || !sda || !map_file || !soc) {
+            std::printf("AREA %d MISSING\n", area);
+            continue;
+        }
+        auto maps = formats::ParseOffsetTable(*mda);
+        auto sets = formats::ParseOffsetTable(*sda);
+        for (std::size_t i = 0; maps && sets && i < maps->size(); ++i) {
+            auto m = formats::MapRecord::Parse(*map_file, (*maps)[i]);
+            auto ts = m ? formats::Tileset::Parse(*soc, (*sets)[static_cast<std::size_t>(m->Tileset())]) : std::nullopt;
+            if (!ts) {
+                std::printf("MAP %d %zu FAIL\n", area, i);
+                continue;
+            }
+            const int w = m->width * 8;
+            std::vector<std::uint8_t> img(static_cast<std::size_t>(w) * m->height * 8);
+            for (int ty = 0; ty < m->height; ++ty) {
+                for (int tx = 0; tx < m->width; ++tx) {
+                    const std::uint8_t* t = ts->Tile(static_cast<int>(m->cells[static_cast<std::size_t>(ty) * m->width + tx] & 0xFFF));
+                    for (int b = 0; b < 64; ++b) {
+                        const int plane = b / 16, rest = b % 16, y = rest / 2, k = rest % 2;
+                        img[static_cast<std::size_t>(ty * 8 + y) * w + tx * 8 + plane + 4 * k] = t[b];
+                    }
+                }
+            }
+            std::printf("MAP %d %zu %08x\n", area, i, Crc32(img.data(), img.size()));
+        }
+    }
+    return 0;
+}
+
+int WritePpm(const char* path, const std::vector<std::uint8_t>& screen, const std::array<std::uint8_t, 768>& dac) {
+    std::string ppm = "P6\n320 200\n255\n";
+    for (std::uint8_t c : screen) {
+        for (int k = 0; k < 3; ++k) {
+            const std::uint8_t v = dac[c * 3 + k];
+            ppm += static_cast<char>((v << 2) | (v >> 4));
+        }
+    }
+    return SDL_SaveFile(path, ppm.data(), ppm.size()) ? 0 : 1;
+}
+
+// 새 게임 흐름: START.DAT -> 지역 0 이벤트 0 -> 필드 진입. 스크립트가 끝난 뒤의 화면을 PPM 으로 쓴다.
+int CommandNewGame(const fs::GameData& data, const char* out_path) {
+    video::Vga vga;
+    input::Keyboard keyboard;
+    audio::Mixer mixer;
+    system::RetraceClock clock;
+    clock.SetAutoAdvance(true);
+    game::Engine engine(data, vga, keyboard, mixer, clock);
+    engine.Init();
+    auto state = game::GameState::Parse(engine.ReadOrThrow(".\\DATA\\start.dat"));
+    if (!state) {
+        std::printf("NEWGAME FAIL start.dat\n");
+        return 1;
+    }
+    game::Field field(engine);
+    game::ScriptVm vm(engine, field, *state);
+    vm.LoadArea(0);
+    state->Var(0) = 0;
+    vm.Run(0);
+    std::vector<std::uint8_t> screen(320 * 200);
+    vga.CaptureVisible(screen.data());
+    std::printf("NEWGAME area %d map %d after %llu retraces\n", field.Area(), field.MapIndex(),
+                static_cast<unsigned long long>(clock.Retraces()));
+    return WritePpm(out_path, screen, vga.Dac());
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -269,6 +352,12 @@ int main(int argc, char** argv) {
     const std::string cmd = argv[1];
     if (cmd == "crc") {
         return CommandCrc(data);
+    }
+    if (cmd == "maps") {
+        return CommandMaps(data);
+    }
+    if (cmd == "newgame" && argc >= 4) {
+        return CommandNewGame(data, argv[3]);
     }
     if (cmd == "title-input") {
         return CommandTitleInput(data);

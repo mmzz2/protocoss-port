@@ -9,8 +9,10 @@
 | [vis.md](vis.md) | `GRP/*.VIS` 애니메이션, `#4.VIS` 파노라마 | 확정 |
 | [sprite.md](sprite.md) | `GRP/*.SPR`, `GRP/*.IMG`, `PEOPLE.SDA` | 확정 |
 | [tables.md](tables.md) | `DATA/*.LST`, `DATA/*.GUP` | 구조 확정, 숫자 필드 의미는 일부만 |
+| [map.md](map.md) | `MAP/AREAnn.MAP/SOC/MDA/SDA` | 구조 확정, 속성 비트는 3b에서 |
+| [script.md](script.md) | `DATA/AREAnn.G&M` 이벤트 스크립트 | 구조와 흐름 제어 확정, 명령 일부 미확인 |
 
-맵(`MAP`, `SOC`, `MDA`, `SDA`), 이벤트 스크립트(`G&M`), 애니메이션 정의(`ANI`, `AUTOANI`), 음악(`MFA`), 효과음(`EFF`)은 해당 단계에서 추가한다([02-porting-plan.md](../02-porting-plan.md#5-단계별-로드맵)).
+애니메이션 정의(`ANI`, `AUTOANI`), 음악(`MFA`)은 해당 단계에서 추가한다. 효과음(`EFF`)은 [03-engine.md](../03-engine.md#5-소리)에 적었다([02-porting-plan.md](../02-porting-plan.md#5-단계별-로드맵)).
 
 ## 공통 사항
 
@@ -30,3 +32,4 @@
 | `tools/protocoss/` | 형식별 Python 디코더 |
 | `tools/dump_assets.py` | 원본 전체를 PNG/JSON으로 내보내고 실패·손상을 보고한다 (`work/extracted/assets/`) |
 | `tools/check_font_tables.py` | 한글 조합 규칙을 원본 실행 파일의 표와 대조한다 |
+| `tools/protocoss/script.py` | G&M 디스어셈블러 (결과에 원본 대사가 들어가므로 `work/` 에만 쓴다) |

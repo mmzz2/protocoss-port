@@ -52,6 +52,10 @@ public:
     void FadeIn();    // 0x0002B730
     void FadeOut();   // 0x0002B900
     bool faded_in = false;  // 0x00071660
+    // 페이드의 목표 팔레트를 바꾼다 (6비트 768바이트). 맵 타일셋을 불러올 때 쓴다.
+    void SetTargetPalette(const std::uint8_t* vga6);
+    // DAC = 목표 팔레트 x step / total (0x0002B838)
+    void SetDacFraction(int step, int total);
 
     // ---- 현재 이미지 묶음 (0x00071630, 0x00071634) ----
     void LoadImageBank(const std::string& name);  // 0x00028508: .\GRP\<name>

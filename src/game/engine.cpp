@@ -65,6 +65,18 @@ void Engine::SetDacScaled(int step) {
     }
 }
 
+void Engine::SetTargetPalette(const std::uint8_t* vga6) {
+    std::copy(vga6, vga6 + palette_.size(), palette_.begin());
+}
+
+void Engine::SetDacFraction(int step, int total) {
+    for (int i = 0; i < 256; ++i) {
+        vga_.SetDac(i, static_cast<std::uint8_t>(palette_[i * 3 + 0] * step / total),
+                    static_cast<std::uint8_t>(palette_[i * 3 + 1] * step / total),
+                    static_cast<std::uint8_t>(palette_[i * 3 + 2] * step / total));
+    }
+}
+
 // 원본은 귀선을 기다리지 않고 33단계를 연달아 쓴다. 실제 길이는 하드웨어 속도에 달려 있고(수십 ms),
 // 포트는 귀선 때만 화면을 내보내므로 8단계마다 귀선을 한 번 기다려 페이드가 보이게 한다.
 void Engine::FadeIn() {

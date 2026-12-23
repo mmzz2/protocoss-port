@@ -5,7 +5,8 @@
                                   [--game private/protocoss] [--reference <원본 스크린샷 PNG>]
 
 0. 데이터 없이 도는 자체 검사와, 타이틀에 키 입력을 넣어 메뉴가 골라지는지 확인한다.
-1. 그림·VIS·한글 글리프를 양쪽에서 디코딩해 CRC32 를 비교한다.
+1. 맵 전체 렌더를 양쪽에서 대조하고, 새 게임 첫 필드 화면을 확인한다.
+2. 그림·VIS·한글 글리프를 양쪽에서 디코딩해 CRC32 를 비교한다.
 2. 타이틀 장면을 창 없이 돌린 화면을 원본 DOSBox 스크린샷과 픽셀 단위로 비교한다.
    (레퍼런스 기본값: 원본 폴더의 DosBox/protocos_000.png. 없으면 건너뛴다)
 원본 데이터가 필요하다. 출력 이미지는 work/verify/ 에 쓴다.
@@ -19,7 +20,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 
-from protocoss import font, sprite, vis  # noqa: E402
+from protocoss import font, maps, palette, sprite, vis  # noqa: E402
 
 BANKS = {  # C++ assetcheck 의 kBanks 와 같은 목록
     "GRP/COMMON.IMG": ("counted", False), "GRP/IMENU.IMG": ("counted", False),
@@ -92,6 +93,44 @@ def compare_decoders(exe, game):
     return not mismatches
 
 
+def compare_maps(exe, game):
+    out = subprocess.run([str(exe), "maps", str(game)], capture_output=True, text=True, check=True).stdout
+    cpp = set(l for l in out.splitlines() if l.startswith("MAP"))
+    total = mismatches = 0
+    for area in range(6):
+        a = maps.Area(game, area)
+        for i in range(len(a.map_offsets)):
+            m = a.map(i)
+            _, _, px = maps.render(m, a.tileset(m.tileset))
+            total += 1
+            if f"MAP {area} {i} {zlib.crc32(px):08x}" not in cpp:
+                mismatches += 1
+    print(f"maps: {total} maps, {mismatches} mismatch(es)")
+    return mismatches == 0 and len(cpp) == total
+
+
+def compare_newgame(exe, game):
+    """새 게임 첫 화면 = 지역 0 맵 2, 스크롤 (0, 0), 팔레트 63/64 (필드 진입 0x0001F188 의 마지막 단계)."""
+    from PIL import Image, ImageChops
+    out_dir = REPO / "work" / "verify"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    ppm = out_dir / "newgame.ppm"
+    subprocess.run([str(exe), "newgame", str(game), str(ppm)], check=True, capture_output=True)
+    got = Image.open(ppm).convert("RGB")
+    got.save(out_dir / "newgame.png")
+    a = maps.Area(game, 0)
+    m = a.map(2)
+    _, _, px = maps.render(m, a.tileset(m.tileset))
+    off = a.tileset_offsets[m.tileset]
+    pal = palette.vga6_to_rgb(bytes(v * 63 // 64 for v in a.soc[off + 2:off + 2 + 768]))
+    expected = Image.frombytes("P", (320, 200), px[:320 * 200])
+    expected.putpalette(palette.flat(pal))
+    raw = ImageChops.difference(expected.convert("RGB"), got).tobytes()
+    count = sum(1 for i in range(0, len(raw), 3) if raw[i:i + 3] != b"\0\0\0")
+    print(f"newgame: {count} differing pixel(s) vs expected first field screen")
+    return count == 0
+
+
 def compare_title(exe, game, reference):
     from PIL import Image, ImageChops
     out_dir = REPO / "work" / "verify"
@@ -130,6 +169,8 @@ def main():
         print(r.stdout.strip())
         ok = ok and r.returncode == 0
     ok = compare_decoders(args.exe, args.game) and ok
+    ok = compare_maps(args.exe, args.game) and ok
+    ok = compare_newgame(args.exe, args.game) and ok
     ok = compare_title(args.exe, args.game, reference) and ok
     print("OK" if ok else "FAILED")
     sys.exit(0 if ok else 1)
