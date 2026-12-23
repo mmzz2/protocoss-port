@@ -5,8 +5,10 @@
 // 원본 전역 변수는 멤버로 바꾸고 주소를 주석에 남긴다. 세이브 칸은 GameState::Mem* 으로 원본 주소
 // 그대로 연다 (동료 0x0007EB10 + n x 0x99, 개수 0x0007EA38 / 0x0007EA5F 등).
 //
+// 상점과 여관(스크립트 명령 0x10, 0x0B, 0x0C)도 같은 그림 묶음과 화면 도우미를 써서 여기에 둔다.
+//
 // 파일 나눔: menu.cpp (틀, 저장, 음량, 끝내기), menu_party.cpp (동료 고르기, 상태, 장비, 마법),
-// menu_items.cpp (아이템, 잠자기).
+// menu_items.cpp (아이템, 잠자기), menu_shop.cpp (상점, 마법 상점, 여관).
 #pragma once
 
 #include <array>
@@ -42,6 +44,13 @@ public:
     // 0x00018DCC. 아이템이 사건을 일으키면 그 사건 번호를 돌려준다 (원본 0x0007B870, 없으면 -1).
     // 원본은 이 함수 끝에서 바로 사건을 실행한다 (0x00025304). 포트는 부르는 쪽이 실행한다.
     int Run();
+
+    // 아이템·무기 상점 (0x00029A1C). number 는 가격표 덩어리, kind 0 아이템 / 1 무기·방어구
+    void Shop(int number, int kind);
+    // 마법 상점 (0x0002AA0C)
+    void MagicShop(int number);
+    // 여관 (0x0002B3CC). 잠을 잤으면 true: 원본은 이어서 지금 사건을 인자 0 으로 다시 실행한다.
+    bool Inn(int number);
 
 private:
     // ---- 틀 (menu.cpp) ----
@@ -99,6 +108,43 @@ private:
     void ApplyItem(int id, int item);         // 0x0001B2F8
     void Sleep();                             // 0x00016F38
 
+    // ---- 상점 (menu_shop.cpp) ----
+    void LoadPrices(const char* file, int number);  // 0x0002897C: .\DATA\<file> 의 덩어리 number
+    int Price(int index, int half) const;     // 가격표 u16 (index x 4 + half x 2), 없으면 0
+    int ShopWheel();                          // 0x00028C18: 고른 칸, 취소 -1
+    void DrawWheel(int dir);                  // 0x00028A68
+    void DrawMoney();                         // 0x0002879C
+    void DrawMoneyCoin(int frame);            // 동전 그림이 도는 돈 (0x00029590 들의 앞부분)
+    void ShopPanels(int kind);                // 0x00029BB4
+    void RestoreField();                      // 0x00029B1C
+    void BuildBuyList(int kind);              // 0x0002834C
+    void BuildSellList(int kind);             // 0x00028408
+    void Buy(int kind, bool compare);         // 0x00028180
+    void Sell(int kind, bool compare);        // 0x00027254
+    void DrawShopList(int sel, int kind, bool compare);    // 0x00028F0C
+    void ScrollShopList(int sel, int dir, int kind, bool compare);  // 0x00029308
+    void DrawArrows(int sel);                 // 0x000273C8
+    void BuyCount(int id, int price, int kind, bool compare);   // 0x00027EE4
+    void SellCount(int id, int price, int kind, bool compare);  // 0x00028CF8
+    void DrawCount(int id, int price, int count, bool still, bool sell, int kind, bool compare);  // 0x00029590
+    void CompareAll(int weapon);              // 0x000278F8
+    void Compare(int slot, int weapon);       // 0x00027520
+    void DrawComparison();                    // 0x00027B68
+    void AnimStep();                          // 걸음 그림 다음 칸 (타이머 플래그 0x0007E044)
+    const std::uint8_t* WalkFrame(int slot, int frame) const;
+    void MagicBuy();                          // 0x0002A8D8
+    void DrawSpellShop(int sel);              // 0x0002A4A4
+    void ScrollSpellShop(int sel, int dir);   // 0x0002A77C
+    void Learn(int spell, int price);         // 0x0002A368
+    void MarkLearners(int spell);             // 0x00029ECC
+    void DrawLearners(int sel, int spell, int frames);  // 0x00029F74
+    bool KnowsSpell(int id, int spell) const; // 0x00029DF4
+    int InnConfirm(int which);                // 0x0002AD7C (0 = 예)
+    void DrawInnConfirm(int sel, int which, int frames);  // 0x0002AAE4
+    void InnSleep();                          // 0x0002B0E8
+    void InnSave();                           // 0x0002AE88
+    void RestAll();                           // 0x0002AFDC
+
     // ---- 그리기 도우미 ----
     std::uint32_t D() const;   // 그리는 페이지 (+스크롤)
     std::uint32_t C() const;   // 깨끗한 페이지
@@ -145,6 +191,15 @@ private:
     // 0x0007E610 (6바이트 간격의 u16), 개수 0x0007E550. 원본은 목록이 비어도 앞 목록의 값을 읽으므로 배열로 둔다.
     std::array<int, 256> list_{};
     int list_count_ = 0;
+    std::array<int, 256> price_{};  // 0x0007E612: 목록 칸의 값 (상점에서는 가격)
+    int party_x_ = 0;  // 0x0007E554: 상점 화면의 동료 그림 시작 x
+    int shop_mode_ = 0;  // 0x0007E558: 0 상점, 1 마법 상점, 2 여관 (칸 그림표)
+    std::vector<std::uint8_t> prices_;  // 0x00071640: 가격표 덩어리
+    // 0x0007EA2B (동료 칸마다): 무기 0 없음, 1 바꿀 수 있음, 2 이미 장착, 3 장착 못 함 /
+    // 마법 0 배울 수 없음, 1 이미 앎, 2 배울 수 있음
+    std::array<std::uint8_t, 5> mark_{};
+    struct Delta { int dx = 0, dy = 0, image = 0; };
+    std::array<std::array<Delta, 4>, 5> delta_{};  // 0x0007E55C: 능력치 4개가 오르는지 (화살표 그림)
 };
 
 }  // namespace protocoss::game

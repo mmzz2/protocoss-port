@@ -85,6 +85,10 @@ void DrawPlanarSpriteRemapped(Vga& vga, int x, int y, const std::uint8_t* data, 
                      [&](std::uint32_t a, int plane, std::uint8_t c) { vga.At(a, plane) = table[c]; });
 }
 
+void DrawPlanarSpriteSolid(Vga& vga, int x, int y, const std::uint8_t* data, std::uint8_t color, std::uint32_t page) {
+    WalkPlanarSprite(x, y, data, page, [&](std::uint32_t a, int plane, std::uint8_t) { vga.At(a, plane) = color; });
+}
+
 void ShadePlanarSprite(Vga& vga, int x, int y, const std::uint8_t* data, const std::uint8_t* table,
                        std::uint32_t page) {
     WalkPlanarSprite(x, y, data, page, [&](std::uint32_t a, int plane, std::uint8_t) {

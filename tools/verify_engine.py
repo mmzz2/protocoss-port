@@ -254,6 +254,35 @@ def check_menu_save(exe, game):
     return same
 
 
+def check_shop(exe, game):
+    """SAVE0 에서 아이템 상점 3번을 열어 콘디션(아이템 5, 70) 12개를 사고, 메뉴로 칸 4번에 저장한다.
+    돈 1770 -> 930, 아이템 5 의 개수 0 -> 12 여야 한다. 화면은 work/verify/shop/ 에 남긴다."""
+    if find(game, "DATA/SAVE0.DAT") is None:
+        print("shop: no SAVE0.DAT, skipped")
+        return True
+    out_dir = REPO / "work" / "verify" / "shop"
+    save_dir = REPO / "work" / "verify" / "shop-saves"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    save_dir.mkdir(parents=True, exist_ok=True)
+    written = save_dir / "save3.dat"
+    if written.exists():
+        written.unlink()
+    # 지역 이름 -> 사기 -> 세 번째 물건 -> 2개 -> 위로 +10 -> 사기 -> 나가기 -> 메뉴에서 4번 칸에 저장
+    keys = ("@shop3.0,w100,enter,w60,enter,w30,right,right,w20,enter,w30,right,w10,up,w10,s,enter,w60,s,"
+            "esc,w20,esc,w60,enter,w200,up,up,up,w40,enter,w100,down,down,down,w30,enter,w100,esc,w200,esc,w200,s")
+    r = subprocess.run([str(exe), "menu", str(game), "0", str(out_dir), str(save_dir), keys],
+                       capture_output=True, text=True)
+    if r.returncode != 0 or not written.exists():
+        print("shop: FAILED (no file written)")
+        return False
+    b = written.read_bytes()
+    money = int.from_bytes(b[0x77:0x7B], "little")
+    count = b[0x7B + 5]
+    ok = money == 930 and count == 12
+    print(f"shop: money {money}, item 5 x {count} " + ("(as expected)" if ok else "(expected 930, 12)"))
+    return ok
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--exe", type=Path,
@@ -277,6 +306,7 @@ def main():
     ok = compare_title(args.exe, args.game, reference) and ok
     ok = check_saves(args.exe, args.game) and ok
     ok = check_menu_save(args.exe, args.game) and ok
+    ok = check_shop(args.exe, args.game) and ok
     print("OK" if ok else "FAILED")
     sys.exit(0 if ok else 1)
 

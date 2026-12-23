@@ -580,6 +580,13 @@ int CommandMenu(const fs::GameData& data, int slot, const std::string& out_dir, 
         if (q == std::string::npos) break;
         p = q + 1;
     }
+    // 첫 낱말이 "@shop3.0" / "@magic3" / "@inn3" 이면 필드에 들어간 뒤 그 상점을 바로 연다.
+    // "@run1.5.39" 는 지역 1 을 열고 사건 5 를 인자 39 로 실행한다.
+    std::string direct;
+    if (!steps.empty() && !steps[0].empty() && steps[0][0] == '@') {
+        direct = steps[0].substr(1);
+        steps.erase(steps.begin());
+    }
     std::size_t step = 0;
     std::uint64_t until = 0;
     std::uint8_t held = 0;
@@ -649,6 +656,9 @@ int CommandMenu(const fs::GameData& data, int slot, const std::string& out_dir, 
         const int event = menu.Run();
         if (event != -1) vm.Run(static_cast<std::uint16_t>(event));
     });
+    vm.SetShops({[&](int number, int kind) { menu.Shop(number, kind); },
+                 [&](int number) { menu.MagicShop(number); },
+                 [&](int number) { return menu.Inn(number); }});
     clock.SetTickHook([&field] { field.OnTimerTick(); });
     try {
         vm.LoadArea(static_cast<int>(state->Area()));
@@ -663,6 +673,24 @@ int CommandMenu(const fs::GameData& data, int slot, const std::string& out_dir, 
         entry.music = state->Var(4);
         started = true;
         field.Enter(entry);
+        if (direct.rfind("shop", 0) == 0) {
+            menu.Shop(std::atoi(direct.c_str() + 4), std::atoi(direct.c_str() + direct.find('.') + 1));
+        } else if (direct.rfind("magic", 0) == 0) {
+            menu.MagicShop(std::atoi(direct.c_str() + 5));
+        } else if (direct.rfind("run", 0) == 0) {
+            char* end = nullptr;
+            const int area = static_cast<int>(std::strtol(direct.c_str() + 3, &end, 10));
+            const int event = static_cast<int>(std::strtol(end + 1, &end, 10));
+            const int param = static_cast<int>(std::strtol(end + 1, &end, 10));
+            vm.LoadArea(area);
+            state->Var(0) = static_cast<std::uint16_t>(event);
+            vm.Run(static_cast<std::uint16_t>(param));
+        } else if (direct.rfind("inn", 0) == 0) {
+            if (menu.Inn(std::atoi(direct.c_str() + 3))) {
+                std::printf("MENU inn: slept\n");
+                vm.Run(0);
+            }
+        }
         while (true) field.Frame();
     } catch (const StopCapture&) {
     } catch (const game::QuitToTitle&) {

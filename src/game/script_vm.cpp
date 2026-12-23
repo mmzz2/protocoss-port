@@ -22,9 +22,6 @@ struct PendingOp {
 constexpr PendingOp kPending[] = {
     {0x06, "op06", "ww"},
     {0x07, "run_external", ""},
-    {0x0B, "magic_shop", "w"},
-    {0x0C, "hotel", "w"},
-    {0x10, "shop", "ww"},
     {0x1A, "play_vis", "swww"},
     {0x1B, "panorama", ""},
 };
@@ -170,6 +167,27 @@ void ScriptVm::CheckK() {
     }
 }
 
+// 잠을 자면 원본은 지금 사건을 인자 0 으로 처음부터 다시 실행하고 (0x00025304(0)), 끝나면 여관 명령 다음으로
+// 돌아온다. 다시 실행한 사건이 지역을 바꾸면 원래 스크립트는 더 이어 가지 않는다 (원본은 바뀐 스크립트의
+// 같은 자리에서 이어 가 버린다). 원본은 부르기 깊이도 함께 쓰지만, 포트는 안쪽 실행에 새 스택을 준다.
+bool ScriptVm::AfterInn() {
+    const std::size_t ip = ip_;
+    const std::vector<std::uint16_t> stack = stack_;
+    const bool pending = change_pending_;
+    const int next = next_area_;
+    const int area = area_;
+    Run(0);
+    if (area_ != area) {
+        change_pending_ = false;
+        return false;
+    }
+    ip_ = ip;
+    stack_ = stack;
+    change_pending_ = pending;
+    next_area_ = next;
+    return true;
+}
+
 void ScriptVm::Run(std::uint16_t param) {
     while (true) {
         const std::uint16_t event = state_.Var(0);
@@ -255,6 +273,28 @@ bool ScriptVm::Step() {
         case 0x0A:
             field_.Door(Word());
             return true;
+        case 0x10: {  // 아이템·무기 상점 (0x00029A1C)
+            const std::uint16_t number = Word();
+            const std::uint16_t kind = Word();
+            if (shops_.shop) {
+                shops_.shop(number, kind);
+            }
+            return true;
+        }
+        case 0x0B: {  // 마법 상점 (0x0002AA0C)
+            const std::uint16_t number = Word();
+            if (shops_.magic_shop) {
+                shops_.magic_shop(number);
+            }
+            return true;
+        }
+        case 0x0C: {  // 여관 (0x0002B3CC)
+            const std::uint16_t number = Word();
+            if (shops_.inn && shops_.inn(number)) {
+                return AfterInn();
+            }
+            return true;
+        }
         case 0x11: {
             const std::uint16_t index = Word();
             const std::uint16_t amount = Word();

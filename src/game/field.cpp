@@ -192,6 +192,7 @@ void Field::SetupPaletteCycles() {
 // ---------------------------------------------------------------------------
 
 void Field::OnTimerTick() {
+    blink_ = !blink_;
     ++timer_;
     if ((timer_ & 3) == 0) {
         tick_tiles_ = true;

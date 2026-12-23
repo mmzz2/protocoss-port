@@ -37,6 +37,9 @@ void Play(Engine& engine, const SaveStore& store, GameState& state, bool loaded)
             vm.Run(static_cast<std::uint16_t>(event));  // 0x00025304
         }
     });
+    vm.SetShops({[&](int number, int kind) { menu.Shop(number, kind); },
+                 [&](int number) { menu.MagicShop(number); },
+                 [&](int number) { return menu.Inn(number); }});
     engine.Clock().SetTickHook([&field] { field.OnTimerTick(); });
     struct ClearHook {
         Engine& e;

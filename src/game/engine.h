@@ -91,6 +91,8 @@ public:
     void DrawText(int x, int y, const std::string& johab, std::uint8_t color, std::uint32_t page);
     // 검은 그림자(+1, +1)를 깔고 그린다 (0x00014398, 대화창 이름)
     void DrawTextShadow(int x, int y, const std::string& johab, std::uint8_t color, std::uint32_t page);
+    // 그림자 글자를 limit 바이트를 넘을 때마다 다음 줄(16픽셀)로 넘기며 쓴다. '/' 는 글자로 쓴다 (0x000144F0)
+    void DrawTextWrapped(int x, int y, int limit, const std::string& johab, std::uint8_t color, std::uint32_t page);
 
     // 원본 실행 파일(PROTOCOS.FNT 안)의 주소 addr 에 있는 문자열. 처음 부를 때 푼다.
     std::string OriginalString(std::uint32_t addr);

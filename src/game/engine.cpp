@@ -272,6 +272,42 @@ void Engine::DrawTextShadow(int x, int y, const std::string& johab, std::uint8_t
     }
 }
 
+void Engine::DrawTextWrapped(int x, int y, int limit, const std::string& johab, std::uint8_t color,
+                             std::uint32_t page) {
+    const int start_x = x;
+    int bytes = 0;  // 이 줄에 쓴 바이트 수
+    for (std::size_t i = 0; i < johab.size(); ++i) {
+        const auto c = static_cast<std::uint8_t>(johab[i]);
+        if (c < 0x80) {
+            if (x >= 0) {
+                video::DrawGlyph(vga_, x + 1, y + 1, font_->Ascii(c), 8, 0, page);
+                video::DrawGlyph(vga_, x, y, font_->Ascii(c), 8, color, page);
+            }
+            x += 8;
+            bytes += 1;
+        } else {
+            if (i + 1 >= johab.size()) {
+                break;
+            }
+            const auto glyph = font_->Hangul(c, static_cast<std::uint8_t>(johab[++i]));
+            if (x >= 0) {
+                video::DrawGlyph(vga_, x + 1, y + 1, glyph.data(), 16, 0, page);
+                video::DrawGlyph(vga_, x, y, glyph.data(), 16, color, page);
+            }
+            x += 16;
+            bytes += 2;
+        }
+        if (x > 0x14F) {
+            return;
+        }
+        if (bytes > limit) {
+            bytes = 0;
+            y += 16;
+            x = start_x;
+        }
+    }
+}
+
 void Engine::DrawPortrait(int x, int y, int index, std::uint32_t page) {
     if (common_ && index >= 0 && static_cast<std::size_t>(index) < common_->Count()) {
         video::DrawPlanarSprite(vga_, x, y, common_->Item(static_cast<std::size_t>(index)), page);

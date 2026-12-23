@@ -93,6 +93,8 @@ public:
     void SetActive(bool on) { active_ = on; }     // 0x0007FD4C
     // 타이머가 4틱마다 세우는 플래그 (0x0007E044). 메뉴의 인물 걸음 그림이 쓴다.
     bool TakeTileTick();
+    bool Blink() const { return blink_; }        // 0x0007F1A3: 타이머 틱마다 뒤집힌다 (상점 화살표)
+    int PanPx() const { return pan_px_; }         // 0x0007E548
     // 주인공이 바라보는 칸에 조사 플래그(+2 의 0x04)가 있는지 (0x00016E78)
     bool FacingInspectCell() const;
     void DrawRowAt(int x, int y, int tile_x, int tile_y, std::uint32_t page) { DrawRow(x, y, tile_x, tile_y, page); }
@@ -258,6 +260,7 @@ private:
     bool tick_walk_ = false;     // 0x0007E1DE
     bool tick_wander_ = false;   // 0x0007E1E2
     bool tick_tiles_ = false;    // 0x0007E044
+    bool blink_ = false;         // 0x0007F1A3
     std::uint32_t timer_ = 0;    // 0x0007FD48
 
     // 타일 애니메이션: 화면에서 다시 그릴 칸 (0x0007C050)

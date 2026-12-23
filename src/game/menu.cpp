@@ -293,6 +293,7 @@ void Menu::LoadParty() {
     for (int i = 0; i < count_; ++i) {
         sets_.push_back(field_.PeopleSet(order_[static_cast<std::size_t>(i)]));  // 0x00023778
     }
+    party_x_ = 0xAF - 0x19 * count_;
 }
 
 // 0x000191E4: 고른 칸이 위에서 내려온 뒤 메뉴 판이 위아래로 펼쳐진다

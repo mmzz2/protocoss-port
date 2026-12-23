@@ -57,6 +57,8 @@ void DrawPlanarSprite(Vga& vga, int x, int y, const std::uint8_t* data, std::uin
 // 같은 그림을 256바이트 색 변환표로 바꿔 그린다 (상태 이상 인물, 흐린 숫자, 0x0002CF03)
 void DrawPlanarSpriteRemapped(Vga& vga, int x, int y, const std::uint8_t* data, const std::uint8_t* table,
                               std::uint32_t page);
+// 그림 모양을 한 색으로 칠한다 (마법을 배울 때 번쩍임, 0x0002CE74)
+void DrawPlanarSpriteSolid(Vga& vga, int x, int y, const std::uint8_t* data, std::uint8_t color, std::uint32_t page);
 // 그림 모양대로 바탕 픽셀을 색 변환표로 바꾼다 (그림자, 0x0002D040)
 void ShadePlanarSprite(Vga& vga, int x, int y, const std::uint8_t* data, const std::uint8_t* table,
                        std::uint32_t page);
