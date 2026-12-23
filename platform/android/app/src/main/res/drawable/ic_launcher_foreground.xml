@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 공개판 아이콘: 펼친 책 위의 빛나는 구슬. 이 프로젝트에서 직접 그린 도형이다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 구슬의 빛 -->
+    <path
+        android:fillColor="#33F5D58A"
+        android:pathData="M54,25 m-17,0 a17,17 0 1,0 34,0 a17,17 0 1,0 -34,0" />
+    <!-- 구슬 -->
+    <path
+        android:fillColor="#F5D58A"
+        android:pathData="M54,46 m-10,0 a10,10 0 1,0 20,0 a10,10 0 1,0 -20,0" />
+    <path
+        android:fillColor="#FFF7E0"
+        android:pathData="M51,42 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+
+    <!-- 펼친 책 -->
+    <path
+        android:fillColor="#E8E2D0"
+        android:pathData="M54,62 C46,57 36,56 28,58 L28,80 C36,78 46,79 54,84 Z" />
+    <path
+        android:fillColor="#D4CBB2"
+        android:pathData="M54,62 C62,57 72,56 80,58 L80,80 C72,78 62,79 54,84 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#8A7A55"
+        android:strokeWidth="1.5"
+        android:pathData="M54,62 L54,84" />
+</vector>
