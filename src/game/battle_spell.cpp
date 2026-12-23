@@ -3314,6 +3314,19 @@ void Battle::PartySpell(int n) {
         case 35: PSpellOrbHealAllSmall(); return;
         case 36: PSpellOrbHealAllBig(); return;
         case 37: PSpellOrbRevive(); return;
+        case 38: PSpellElgaim(); return;
+        case 39: PSpellKorunpu(); return;
+        case 40: PSpellLayupOne(); return;
+        case 41: PSpellLayupAll(); return;
+        case 42: PSpellHarp(); return;
+        case 43: PSpellResii(); return;
+        case 44: PSpellCrossSlash(); return;
+        case 45: PSpellSwordGuard(); return;
+        case 46: PSpellSpinkRush(); return;
+        case 47: PSpellDodge(); return;
+        case 48: PSpellTur(); return;
+        case 49: PSpellPlasma(); return;
+        case 50: PSpellPlasmaAll(); return;
         default: break;
     }
     SDL_Log("battle: party spell %d effect is not implemented yet", n);
@@ -4552,6 +4565,401 @@ void Battle::PSpellOrbRevive() {
     PcNumberAt(t, x, y);
     if (shown != 0) {
         ShowNumber(x, y, 0x48, shown);
+    }
+}
+
+
+// 공용: 효과 세트를 틱 둘마다 한 프레임 넘기며 rounds 바퀴 돈다
+void Battle::RunTicksSlow(int set, int rounds, const std::function<void()>& draw) {
+    tick_ = 0;
+    SetEffFrame(set, 0);
+    while (rounds != 0) {
+        draw();
+        Present();
+        if (1 < tick_) {
+            tick_ = 0;
+            SetEffFrame(set, EffFrame(set) + 1);
+            if (EffCount(set) <= EffFrame(set)) {
+                SetEffFrame(set, 0);
+                --rounds;
+            }
+        }
+    }
+}
+
+// 0x00049410 (38 엘가임): 38.VIS, 화면이 하얘지고 동료와 몬스터 모두 체력을 가득 채운다
+void Battle::PSpellElgaim() {
+    SceneWithPanelParty();
+    PlayVisOverlay("38.VIS");
+    Tint(6);
+    ResetDac();
+    Sfx(8);
+    SceneWithPanelParty();
+    for (int k = 0; k < pc_alive_n_; ++k) {
+        const int i = pc_alive_[static_cast<std::size_t>(k)];
+        const int heal = PU(i, 0x936D) - PU(i, 0x936B);
+        SetP16(i, 0x936B, PU(i, 0x936B) + heal);
+        if (heal != 0) {
+            int x = 0, y = 0;
+            PcNumberAt(i, x, y);
+            ShowNumber(x, y, 0x48, heal);
+        }
+    }
+    Tint(6);
+    ResetDac();
+    SceneWithPanelParty();
+    for (int k = 0; k < mon_alive_n_; ++k) {
+        const int m = mon_alive_[static_cast<std::size_t>(k)];
+        const int heal = MI(m, 0x53) - MI(m, 0x4F);
+        SetMI(m, 0x4F, MI(m, 0x4F) + heal);
+        if (heal != 0) {
+            int x = 0, y = 0;
+            MonNumberAt(m, x, y);
+            ShowNumber(x, y, 0x48, heal);
+        }
+    }
+}
+
+// 0x000496B3 (39 코룬푸): 몬스터만 남긴 화면에 39.VIS, 몬스터 모두에게 구슬 레벨 x 300 / 몬스터 수
+void Battle::PSpellKorunpu() {
+    const int n = mon_alive_n_;
+    std::array<int, 5> x{}, y{};
+    for (int k = 0; k < n; ++k) {
+        const int m = mon_alive_[static_cast<std::size_t>(k)];
+        x[static_cast<std::size_t>(k)] = MX(m);
+        y[static_cast<std::size_t>(k)] = MY(m);
+    }
+    ClearOffscreen();
+    SceneWithPanel();
+    DrawMonsters();
+    Keep();
+    Sfx(0x21);
+    PlayVisOverlay("39.VIS");
+    const int total = OrbLevel(pc_turn_) * 300;
+    SceneWithPanelParty();
+    for (int k = 0; k < n; ++k) {
+        const int m = mon_alive_[static_cast<std::size_t>(k)];
+        const int nx = x[static_cast<std::size_t>(k)] + S16(M(m) + 0x89);
+        const int ny = y[static_cast<std::size_t>(k)] + S16(M(m) + 0x8B);
+        int dmg = static_cast<std::int16_t>(total / std::max(1, n));
+        if (MI(m, 0x4F) < dmg) {
+            dmg = static_cast<std::int16_t>(MI(m, 0x4F));
+            SetMI(m, 0x4F, 0);
+        } else {
+            SetMI(m, 0x4F, MI(m, 0x4F) - dmg);
+        }
+        ShowNumber(nx, ny, 0x50, dmg);
+    }
+}
+
+// 0x00049AFD (40 레이업): 화면이 푸르러지고 동료 하나의 공격력 + 구슬 레벨 x 16 (기본값 x 2 까지)
+void Battle::PSpellLayupOne() {
+    const int t = target_;
+    Tint(2);
+    ResetDac();
+    SceneWithPanel();
+    const int ty = PS(t, 0x932A);
+    const int ex = PS(t, 0x9328) + (FrameSize(t, 0) >> 1) - 5;
+    const int ey = FrameSize(t, 1) + ty - 0x32;
+    Sfx(0x13);
+    RunTicksSlow(0x2E, 3, [&] {
+        for (std::size_t k = 0; k < pc_.size(); ++k) {
+            const int i = draw_order_[k];
+            DrawPc(PS(i, 0x9328), PS(i, 0x932A), i);
+            if (PS(i, 0x932A) == ty) {
+                ShowEffect(ex, ey, 0x2E);
+            }
+        }
+    });
+    const int add = static_cast<std::int16_t>(OrbLevel(pc_turn_) * 0x10);
+    SetP16(t, 0x9375, add + PU(t, 0x9375) < PI(t, 0x20) * 2 ? PU(t, 0x9375) + add : PI(t, 0x20) * 2);
+}
+
+// 0x00049DDB (41 마니레에업): 동료 모두의 공격력 + (구슬 번호 - 1) x 16 (원본 그대로 레벨이 아니라 번호)
+void Battle::PSpellLayupAll() {
+    const int n = static_cast<int>(pc_.size());
+    std::array<int, 5> ex{}, ey{};
+    for (int k = 0; k < n; ++k) {
+        const int i = draw_order_[static_cast<std::size_t>(k)];
+        ex[static_cast<std::size_t>(k)] = PS(i, 0x9328) + (FrameSize(i, 0) >> 1) - 5;
+        ey[static_cast<std::size_t>(k)] = PS(i, 0x932A) + FrameSize(i, 1) - 0x32;
+    }
+    Sfx(0x13);
+    SceneWithPanelParty();
+    RunTicksSlow(0x2E, 3, [&] {
+        for (int k = 0; k < n; ++k) {
+            const int i = draw_order_[static_cast<std::size_t>(k)];
+            DrawPc(PS(i, 0x9328), PS(i, 0x932A), i);
+            ShowEffect(ex[static_cast<std::size_t>(k)], ey[static_cast<std::size_t>(k)], 0x2E);
+        }
+    });
+    const int add = (P(pc_turn_)[0x938E] - 1) * 0x10;
+    for (int i = 0; i < n; ++i) {
+        SetP16(i, 0x9375, add + PU(i, 0x9375) < PI(i, 0x20) * 2 ? PU(i, 0x9375) + add : PI(i, 0x20) * 2);
+    }
+}
+
+// 0x0004A08C (42 하프): 42.VIS, 화면이 푸르고 붉어진 뒤 견디지 못한 몬스터의 공격력이 반으로
+void Battle::PSpellHarp() {
+    SceneWithPanel();
+    Sfx(0x1F);
+    PlayVisOverlay("42.VIS");
+    Tint(3);
+    ResetDac();
+    SceneWithPanelParty();
+    for (int k = 0; k < mon_alive_n_; ++k) {
+        const int m = mon_alive_[static_cast<std::size_t>(k)];
+        int cut = 0;
+        // 원본은 저항 레벨을 고른 대상 (target_) 으로 계산한다
+        const int t = target_ >= 0 && target_ < static_cast<int>(mon_.size()) ? target_ : m;
+        if (MonResist(t, 2) < Rand(10)) {
+            cut = MI(m, 0x6B) >> 1;
+        }
+        SetMI(m, 0x6B, MI(m, 0x6B) - cut < 0 ? 0 : MI(m, 0x6B) - cut);
+    }
+}
+
+// 0x0004A2DA (43 레시): 화면이 붉어진 뒤 43.VIS, 몬스터 모두에게 구슬 레벨 x 500 / 몬스터 수
+void Battle::PSpellResii() {
+    Tint(0);
+    ResetDac();
+    const int n = mon_alive_n_;
+    std::array<int, 5> x{}, y{};
+    for (int k = 0; k < n; ++k) {
+        const int m = mon_alive_[static_cast<std::size_t>(k)];
+        x[static_cast<std::size_t>(k)] = MX(m) + S16(M(m) + 0x89);
+        y[static_cast<std::size_t>(k)] = MY(m) + S16(M(m) + 0x8B);
+    }
+    SceneWithPanel();
+    Sfx(0x20);
+    PlayVisOverlay("43.VIS");
+    const int total = OrbLevel(pc_turn_) * 500;
+    SceneWithPanelParty();
+    for (int k = 0; k < n; ++k) {
+        const int m = mon_alive_[static_cast<std::size_t>(k)];
+        int dmg = static_cast<std::int16_t>(total / std::max(1, n));
+        if (MI(m, 0x4F) - dmg < 0) {
+            dmg = static_cast<std::int16_t>(MI(m, 0x4F));
+            SetMI(m, 0x4F, 0);
+        } else {
+            SetMI(m, 0x4F, MI(m, 0x4F) - dmg);
+        }
+        if (dmg != 0) {
+            ShowNumber(x[static_cast<std::size_t>(k)], y[static_cast<std::size_t>(k)], 0x50, dmg);
+        }
+    }
+}
+
+
+// 대상 몬스터가 흔들리는 동안 효과 set 을 한 바퀴, 끝나면 finish() 의 값을 숫자로 (0x0004A58C / 0x0004AA31)
+void Battle::ShakeStrike(int set, const std::function<int()>& finish) {
+    const int t = target_;
+    SceneWithPanelParty();
+    SceneDeath(static_cast<int>(mon_.size()));
+    const int sx = MX(t);
+    const int sy = MY(t);
+    const int ex = sx + S16(M(t) + 0x89);
+    const int ey = sy + S16(M(t) + 0x8B) - 0x14;
+    SetEffFrame(set, 0);
+    tick_ = 0;
+    Sfx(0x22);
+    for (int k = 0;; k = (k + 1) % 0x14) {
+        for (std::size_t n = 0; n < mon_.size(); ++n) {
+            const int o = static_cast<int>(n);
+            if (MI(o, 0x10) == 0) {
+                continue;
+            }
+            if (o == t) {
+                if (kShake[k] == -2) {
+                    video::DrawPlanarSpriteSolid(e_.Vga(), sx + kShake[k], sy, MSpr(t) + 4, 0x50, D());
+                } else {
+                    video::DrawPlanarSprite(e_.Vga(), sx + kShake[k], sy, MSpr(t) + 4, D());
+                }
+            } else {
+                DrawMonsterPlain(o);
+            }
+        }
+        ShowEffect(ex, ey, set);
+        Present();
+        if (tick_ != 0) {
+            tick_ = 0;
+            SetEffFrame(set, EffFrame(set) + 1);
+            if (EffCount(set) <= EffFrame(set)) {
+                const int shown = finish();
+                SceneWithPanelParty();
+                int x = 0, y = 0;
+                MonNumberAt(t, x, y);
+                ShowNumber(x, y, 0x50, shown);
+                return;
+            }
+        }
+    }
+}
+
+// 0x0004A58C (44 크로스 슬래쉬): 공격력을 두 배로 한 번 벤다
+void Battle::PSpellCrossSlash() {
+    ShakeStrike(0x2A, [&] {
+        const int c = pc_turn_;
+        const int atk = PU(c, 0x9375);
+        SetP16(c, 0x9375, atk << 1);
+        const int dmg = static_cast<std::int16_t>(MemberDamage(target_));
+        SetP16(c, 0x9375, atk);
+        return dmg;
+    });
+}
+
+// 0x0004AA31 (46 스핑크 러쉬): 견디지 못한 몬스터는 남은 체력을 모두 잃는다
+void Battle::PSpellSpinkRush() {
+    ShakeStrike(0x18, [&] {
+        const int t = target_;
+        int dmg = 0;
+        if (MonResist(t, 5) < Rand(10) && flag_ == 0) {
+            dmg = static_cast<std::int16_t>(MI(t, 0x4F));
+            SetMI(t, 0x4F, 0);
+        }
+        return dmg;
+    });
+}
+
+// 0x0004A8E4 (45 검으로 막기, 화면이 한 번 번쩍) / 0x0004ADF4 (47 회피): 시전자 +0 에 막기 종류 (1 막기, 2 피해 되치기)
+void Battle::GuardSelf(int value, bool flash) {
+    const int c = pc_turn_;
+    SceneWithPanelParty();
+    if (flash) {
+        FillRect(0x10, 0x10, 0x140, 200, 0x43);
+        Present();
+    }
+    int x = 0, y = 0;
+    PcNumberAt(c, x, y);
+    x -= 5;
+    SetEffFrame(7, 0);
+    tick_ = 0;
+    Sfx(0x10);
+    do {
+        do {
+            ShowEffect(x, y, 7);
+            Present();
+        } while (tick_ < 2);
+        tick_ = 0;
+        SetEffFrame(7, EffFrame(7) + 1);
+    } while (EffFrame(7) < EffCount(7));
+    SetPI(c, 0, value);
+}
+
+// 0x0004AF0C (48 투르): 48A.VIS, 화면이 푸르러진 뒤 48B.VIS 와 48C.VIS, 몬스터 모두에게 구슬 레벨 x 500 / 몬스터 수
+void Battle::PSpellTur() {
+    SceneWithPanel();
+    Sfx(3);
+    PlayVisOverlay("48A.VIS");
+    const int n = mon_alive_n_;
+    std::array<int, 5> x{}, y{};
+    for (int k = 0; k < n; ++k) {
+        const int m = mon_alive_[static_cast<std::size_t>(k)];
+        x[static_cast<std::size_t>(k)] = MX(m);
+        y[static_cast<std::size_t>(k)] = MY(m);
+    }
+    Tint(2);
+    ResetDac();
+    ClearOffscreen();
+    SceneWithPanel();
+    video::DrawPlanarSprite(e_.Vga(), 0xF7, 0x66, EffectSprite(0x9A) + 4, D());
+    DrawMonsters();
+    Keep();
+    PlayVisOverlay("48B.VIS");
+    SceneWithPanel();
+    PlayVisOverlay("48C.VIS");
+    SceneWithPanelParty();
+    const int total = OrbLevel(pc_turn_) * 500;
+    for (int k = 0; k < n; ++k) {
+        const int m = mon_alive_[static_cast<std::size_t>(k)];
+        int dmg = static_cast<std::int16_t>(total / std::max(1, n));
+        if (MI(m, 0x4F) < dmg) {
+            dmg = static_cast<std::int16_t>(MI(m, 0x4F));
+            SetMI(m, 0x4F, 0);
+        } else {
+            SetMI(m, 0x4F, MI(m, 0x4F) - dmg);
+        }
+        ShowNumber(x[static_cast<std::size_t>(k)] + S16(M(m) + 0x89), y[static_cast<std::size_t>(k)] + S16(M(m) + 0x8B), 0x50, dmg);
+    }
+}
+
+// 0x0004B3E8 (49 플라즈마): 화면이 하얘지고 번개 기둥이 몬스터를 감싼다. 피해 구슬 레벨 x 128
+void Battle::PSpellPlasma() {
+    const int t = target_;
+    Tint(6);
+    ResetDac();
+    SceneWithPanelParty();
+    SetEffFrame(0x31, 0);
+    const int sx = MX(t);
+    const int sy = MY(t);
+    const int ex = sx - 0x0B + (MSpr(t)[0] >> 1);
+    const int ey = sy - 0xB4 + MSpr(t)[2];
+    Sfx(0x10);
+    for (bool done = false; !done;) {
+        video::DrawPlanarSpriteSolid(e_.Vga(), sx, sy + 1, MSpr(t) + 4, 7, D());
+        ShowEffect(ex, ey, 0x31);
+        Present();
+        done = PlayEffect(ex, ey, 0x31);
+        Present();
+    }
+    int dmg = static_cast<std::int16_t>(OrbLevel(pc_turn_) << 7);
+    if (MI(t, 0x4F) < dmg) {
+        dmg = static_cast<std::int16_t>(MI(t, 0x4F));
+        SetMI(t, 0x4F, 0);
+    } else {
+        SetMI(t, 0x4F, MI(t, 0x4F) - dmg);
+    }
+    SceneWithPanelParty();
+    int x = 0, y = 0;
+    MonNumberAt(t, x, y);
+    ShowNumber(x, y, 0x50, dmg);
+}
+
+// 0x0004B6D3 (50 플라즈마 올): 몬스터 모두에게 구슬 레벨 x 256 / 몬스터 수
+void Battle::PSpellPlasmaAll() {
+    Tint(6);
+    ResetDac();
+    const int n = mon_alive_n_;
+    std::array<int, 5> ex{}, ey{};
+    for (int k = 0; k < n; ++k) {
+        const int m = mon_alive_[static_cast<std::size_t>(k)];
+        ex[static_cast<std::size_t>(k)] = (MSpr(m)[0] >> 1) + MX(m) - 0x0B;
+        ey[static_cast<std::size_t>(k)] = MSpr(m)[2] + MY(m) - 0xB4;
+    }
+    SceneWithPanelParty();
+    SetEffFrame(0x31, 0);
+    tick_ = 0;
+    Sfx(0x10);
+    do {
+        do {
+            for (int k = 0; k < n; ++k) {
+                const int m = mon_alive_[static_cast<std::size_t>(k)];
+                video::DrawPlanarSpriteSolid(e_.Vga(), MX(m), MY(m) + 1, MSpr(m) + 4, 7, D());
+                ShowEffect(ex[static_cast<std::size_t>(k)], ey[static_cast<std::size_t>(k)], 0x31);
+            }
+            Present();
+            for (int k = 0; k < n; ++k) {
+                ShowEffect(ex[static_cast<std::size_t>(k)], ey[static_cast<std::size_t>(k)], 0x31);
+            }
+            Present();
+        } while (tick_ == 0);
+        tick_ = 0;
+        SetEffFrame(0x31, EffFrame(0x31) + 1);
+    } while (EffFrame(0x31) < EffCount(0x31));
+    SceneWithPanelParty();
+    const int total = OrbLevel(pc_turn_) << 8;
+    for (int k = 0; k < n; ++k) {
+        const int m = mon_alive_[static_cast<std::size_t>(k)];
+        int dmg = static_cast<std::int16_t>(total / std::max(1, n));
+        if (MI(m, 0x4F) < dmg) {
+            dmg = static_cast<std::int16_t>(MI(m, 0x4F));
+            SetMI(m, 0x4F, 0);
+        } else {
+            SetMI(m, 0x4F, MI(m, 0x4F) - dmg);
+        }
+        int x = 0, y = 0;
+        MonNumberAt(m, x, y);
+        ShowNumber(x, y, 0x50, dmg);
     }
 }
 

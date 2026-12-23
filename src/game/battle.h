@@ -188,6 +188,8 @@ private:
     void Strike();               // 0x00058C00
     void Hit();                  // 0x00058F8E
     int MemberDamage(int target);  // 0x000587C2
+    // 0x00071C3D: 맞은 몬스터가 흔들리는 x 어긋남 (-2 인 프레임은 한 색 0x50)
+    static constexpr int kShake[21] = {0, -2, 0, -3, 0, -3, 0, -3, 0, 3, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     void StepForward();          // 0x0005E812
     bool Unimplemented(const char* what);
     static int BarLength(int value, int max);  // 0x000642EB 의 막대 길이
@@ -262,6 +264,22 @@ private:
     int MemberMagicDamage(int m);            // 0x00040688
     int MemberMagicDamageAll(int m);         // 0x00040843
     void RunTicks(int set, const std::function<void()>& draw);
+    void ShakeStrike(int set, const std::function<int()>& finish);
+    void GuardSelf(int value, bool flash);
+    void PSpellCrossSlash();
+    void PSpellSwordGuard() { GuardSelf(1, true); }
+    void PSpellSpinkRush();
+    void PSpellDodge() { GuardSelf(2, false); }
+    void PSpellTur();
+    void PSpellPlasma();
+    void PSpellPlasmaAll();
+    void RunTicksSlow(int set, int rounds, const std::function<void()>& draw);
+    void PSpellElgaim();
+    void PSpellKorunpu();
+    void PSpellLayupOne();
+    void PSpellLayupAll();
+    void PSpellHarp();
+    void PSpellResii();
     int OrbLevel(int i) { return P(i)[0x938E + P(i)[0x938E]]; }
     void HealShown(int i, int amount, std::array<int, 5>& shown, int slot);
     void PSpellScan() { ScanEffect(); }

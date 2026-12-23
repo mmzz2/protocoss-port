@@ -741,7 +741,6 @@ void Battle::MonsterDeaths(int shade) {
 // 소환수 기록 +0x25 (0x00080B21) 가 켜져 있으면 살아 있는 몬스터 모두. 동료 공격에서는 원본 레지스터에
 // 0 이 남아 소환수 0 의 값을 본다.
 void Battle::MonsterHit(int summon) {
-    static constexpr int kShake[21] = {0, -2, 0, -3, 0, -3, 0, -3, 0, 3, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     std::array<std::uint8_t, 5> targets{};
     int n = 1;
     targets[0] = static_cast<std::uint8_t>(target_);
