@@ -264,6 +264,46 @@ private:
     int MemberMagicDamage(int m);            // 0x00040688
     int MemberMagicDamageAll(int m);         // 0x00040843
     void RunTicks(int set, const std::function<void()>& draw);
+    void PSpellMegaPoison();
+    void PSpellFireClaw();
+    void PSpellBlackHole();
+    void PSpellAnelaiker();
+    void WindDamageAll();
+    void AllyMark(int off, int value);
+    void PSpellMacW04();
+    void PSpellNone() {}
+    void PSpellLaughter();
+    void PSpellUndying() { AllyMark(0x18, 1); }
+    void PSpellRevenge() { AllyMark(0x1C, PU(pc_turn_, 0x9381) << 2); }
+    void PSpellMist();
+    void PSpellClaw();
+    void PSpellWeb();
+    void PSpellHotWind();
+    void PSpellBarrage();
+    void QuakeShake();
+    void PSpellNando();
+    void PSpellEarthquake();
+    void PSpellBodyCheck();
+    void PSpellProvoke();
+    void PSpellThanatos();
+    void PSpellFirestorm();
+    void PSpellShakra();
+    void PSpellCornel();
+    void PSpellKael();
+    void PSpellAiroltoss();
+    void PSpellGnome();
+    void PSpellNeptune();
+    void RunTicksHalf(int set, const std::function<void()>& draw);
+    void PSpellSlowAll();
+    void PSpellProtectOne();
+    void PSpellProtectAll();
+    void PSpellAgniMiracle();
+    void PSpellReviveAll();
+    void PSpellUncurie();
+    void PSpellSpeedUpOne();
+    void PSpellSpeedUpAll();
+    void PSpellMetis();
+    void PSpellSlow();
     void ShakeStrike(int set, const std::function<int()>& finish);
     void GuardSelf(int value, bool flash);
     void PSpellCrossSlash();
