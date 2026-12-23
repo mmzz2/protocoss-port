@@ -1,69 +1,216 @@
-// 필드: 지역·맵·타일셋을 불러오고 화면에 그린다.
+// 필드: 지역·맵을 불러오고, 주인공과 인물을 움직이고, 화면을 그린다.
 //
-// 3a 단계 범위: 맵 불러오기, 화면 그리기, 필드 진입 연출(페이드). 주인공 이동·스크롤·인물·트리거는 3b 에서 옮긴다.
+// 원본 필드 코드(PROTOCOS.EXE 0x0001DC00~0x00027200 부근)를 거의 그대로 옮겼다. 원본 전역 변수는
+// 이름 있는 멤버로 바꾸고, 원래 주소를 주석에 남긴다. 좌표 단위:
+//   칸(tile)   = 8픽셀. 맵 칸 좌표.
+//   화면 좌표  = 가상 화면 좌표 (보이는 영역 원점 = (16, 16)).
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
+#include "core/formats/image_bank.h"
 #include "core/formats/map.h"
 
 namespace protocoss::game {
 
 class Engine;
+class GameState;
+class ScriptVm;
 
 // enter_field / move_to_map 의 인자 (스크립트 명령 0x16, 0x02)
 struct FieldEntry {
     int map = 0;
     int scroll_x = 0;   // 칸
     int scroll_y = 0;
-    int player_x = 0;   // 0x0007E1E4
+    int player_x = 0;   // 화면 좌표 (0x0007E1E4)
     int player_y = 0;   // 0x0007E1E8
-    int facing = 0;     // 0x0007E1FC
-    int arg7 = 0;       // 0x0007E1FB (의미 미확인)
+    int frame = 0;      // 0x0007E1FC: 걷기 프레임 (0~3 위, 4~7 오른쪽, 8~11 아래, 12~15 왼쪽)
+    int layer = 0;      // 0x0007E1FB: 높이 층 (0~2)
     int music = 0;      // 0x0007E2A8: 배경 음악 번호 (S%04d.MFA)
+};
+
+// 맵 레코드의 인물 (0x36바이트, 0x0007157C)
+struct Person {
+    int sprite = 0;                 // +0x00 PEOPLE 번호
+    int px = 0, py = 0;             // +0x04, +0x08 맵 픽셀 위치
+    int drawn_x = 0, drawn_y = 0;   // +0x0C, +0x10 지난번에 그린 화면 위치 (배경 복원용)
+    int tx = 0, ty = 0;             // +0x14, +0x18 목표 칸
+    int min_x = 0, min_y = 0;       // +0x1C, +0x20 배회 범위
+    int max_x = 0, max_y = 0;       // +0x24, +0x28
+    int event = -1;                 // +0x2C 말을 걸면 실행할 스크립트 인자 (-1 = 없음)
+    int dir = 0;                    // +0x30 방향 (1 위, 2 오른쪽, 4 아래, 8 왼쪽)
+    int frame = 0;                  // +0x31 걷기 프레임
+    int move = 0;                   // +0x32 0 = 서 있음, 1 = 제자리 걸음, 2 = 배회
+    int speed = 0;                  // +0x33 픽셀/프레임
+    int busy = 0;                   // +0x34 1 = 말하는 중, 2 = 주인공을 향해 섰음
+    int layer = 0;                  // +0x35 높이 층
 };
 
 class Field {
 public:
-    explicit Field(Engine& engine) : e_(engine) {}
+    explicit Field(Engine& engine);
 
+    void SetScript(ScriptVm* vm) { vm_ = vm; }
+    void SetState(GameState* state);
+
+    // ---- 불러오기 ----
     void LoadArea(int area);                     // 0x0001E9B0 의 맵 부분 (MDA, SDA)
-    void LoadMap(int map);                        // 0x0001E1BC
-    void DrawScreen(int scroll_x, int scroll_y);  // 0x0001E014
+    void LoadMap(int map);                        // 0x0001E1BC + 인물 스프라이트 0x000235E4
 
-    // 0x0001F188 (스크립트 0x16): 음악이 바뀔 때만 어두워지고, 끝에 지역 이름을 낸다.
-    void Enter(const FieldEntry& entry);
-    // 0x0001EE50 (스크립트 0x02): 항상 어두워졌다 밝아진다.
-    void MoveTo(const FieldEntry& entry);
+    // ---- 진입 ----
+    void Enter(const FieldEntry& entry);          // 0x0001F188 (스크립트 0x16)
+    void MoveTo(const FieldEntry& entry);         // 0x0001EE50 (스크립트 0x02)
+    void ShowLocationName(const std::string& johab);  // 0x0001EB30
+
+    // ---- 메인 루프 한 바퀴 (0x00013148). 엔터(메뉴)는 아직 없다 ----
+    void Frame();
+
+    // 타이머 인터럽트의 필드 부분 (0x0002BE54). BIOS 틱마다 부른다.
+    void OnTimerTick();
 
     int Area() const { return area_; }
     int MapIndex() const { return map_index_; }
     const formats::MapRecord* Map() const { return map_ ? &*map_ : nullptr; }
-    const formats::Tileset* Tiles() const { return tileset_ ? &*tileset_ : nullptr; }
+    bool Active() const { return active_; }
+
+    // ---- 검증용 (tools/verify_engine.py) ----
+    void DebugSetTileAnimation(bool on) { tile_animation_ = on; }
+    void DebugRedraw() { DrawScreen(scroll_x_, scroll_y_); }   // 지금 스크롤 위치에서 처음부터 다시 그린다
+    bool Aligned() const { return step_ == 0 && sprite_move_ == 0; }
+    std::int32_t DebugCleanPage() const;                       // 깨끗한 배경 페이지의 보이는 영역 시작 주소 (논리)
+    int ScrollX() const { return scroll_x_; }
+    int ScrollY() const { return scroll_y_; }
+    int PlayerX() const { return player_x_; }
+    int PlayerY() const { return player_y_; }
 
 private:
-    void DrawRow(int x, int y, int tile_x, int tile_y, std::uint32_t page);  // 0x0001F108
-    void PlacePlayer(const FieldEntry& entry);                               // 0x00023224
-    void FadeOutForMove();                                                   // 64단계 페이드 아웃
-    void ShowFrames(int frames);                                             // 진입 연출 프레임
+    // ---- 칸 ----
+    std::uint32_t Cell(int index) const;          // 배열 밖은 0 (원본은 그대로 읽는다)
+    std::uint8_t CellByte(int index, int byte) const { return static_cast<std::uint8_t>(Cell(index) >> (8 * byte)); }
+    int Row(int y) const { return y * width_; }   // 0x00071564 의 줄 표
+    bool BlockedOnLayer(int index, int layer) const;
+
+    // ---- 그리기 ----
+    void DrawScreen(int scroll_x, int scroll_y);  // 0x0001E014
+    void DrawRow(int x, int y, int tile_x, int tile_y, std::uint32_t page);     // 0x0001F108
+    void DrawColumn(int x, int y, int tile_x, int tile_y, std::uint32_t page);  // 0x0001F08C
+    void DrawRowStrip(int y, int tile_y);         // 줄을 그리고 다른 두 페이지로 복사
+    void DrawColumnStrip(int x, int tile_x);      // 열을 그리고 다른 두 페이지로 복사
+    void DrawSprites();                           // 0x000243F0
+    void DrawForeground(int x, int y, std::uint32_t page, int layer);  // 0x00020CE8
+    void RestoreSprites();                        // 0x00022148
+    void CollectAnimatedCells();                  // 0x0001DDA4
+    void SwapAnimatedTiles();                     // 0x0001DEAC
+    void DrawAnimatedCells();                     // 0x0001EFEC
+    void UpdateTileAnimation();                   // 0x0001DD64
+    void FlipPanned();                            // 메인 루프의 페이지 넘기기 + 0x0002C9D7
+    void SetupPaletteCycles();                    // 0x0002BB40
+    void FadeOutForMove();
+    void ShowFrames(int frames);
+    void PlacePlayer(const FieldEntry& entry);    // 0x00023224
+    void LoadPeopleSprites();                     // 0x000235E4
+
+    // ---- 주인공 ----
+    int ReadDirection();                          // 0x000232B4
+    void UpdateWalkFrame();                       // 0x0001F350
+    void CheckStepTrigger();                      // 0x00020C10
+    void CheckMove();                             // 0x00023154 (0x000210F4, 0x0001FD84)
+    void CheckSlope();                            // 0x000210F4
+    void CheckCollision();                        // 0x0001FD84
+    void ChooseSpriteMove();                      // 0x00021A7C
+    void SpriteMoveStep();                        // 0x00022300
+    void CheckBob();                              // 0x00022E60
+    void UpdatePlayer();                          // 0x000243A0
+    void ScrollMove(int dir);                     // 0x00026674
+    void ScrollUp();                              // 0x00027118
+    void ScrollDown();                            // 0x00026324
+    void ScrollRight();                           // 0x00026574
+    void ScrollLeft();                            // 0x00026440
+    void RotatePagesIfNeeded();                   // 0x000262A4
+    void FinishScrollStep(int dir);               // 0x000269F8
+
+    // ---- 인물 ----
+    void UpdatePeople();                          // 0x00023DA4
+    bool PersonBlocked(const Person& p) const;    // 0x00021698
+    int FindPersonInFront();                      // 0x00021464
+    bool WandererReachable(int x, int y, int index) const;  // 0x00021250
+    bool TurnPersonToPlayer(int index);           // 0x00023804
+    void TalkToPerson();                          // 0x0001F49C
+    void CheckInspect();                          // 0x0001204C
+    int FindTrigger(int x, int y) const;          // 0x00025738
 
     Engine& e_;
-    int area_ = -1;
-    std::vector<std::uint32_t> map_offsets_;
-    std::vector<std::uint32_t> tileset_offsets_;
-    std::vector<std::uint8_t> map_file_;
-    std::vector<std::uint8_t> soc_file_;
+    ScriptVm* vm_ = nullptr;
+    GameState* state_ = nullptr;
+    bool active_ = false;  // 0x0007FD4C: 필드가 화면에 있음 (타이머가 팔레트를 돌린다)
 
+    // 지역
+    int area_ = -1;
+    std::vector<std::uint32_t> map_offsets_, tileset_offsets_;
+    std::vector<std::uint8_t> map_file_, soc_file_;
+
+    // 맵
     int map_index_ = -1;
     std::optional<formats::MapRecord> map_;
     std::optional<formats::Tileset> tileset_;
-    int scroll_x_ = 0, scroll_y_ = 0;          // 0x0007D7FC, 0x0007D800
-    int max_scroll_x_ = 0, max_scroll_y_ = 0;  // 0x0007D804, 0x0007D808
+    std::vector<std::uint32_t> cells_;  // 0x00071560 (타일 교체로 바뀐다)
+    int width_ = 0;                     // 0x0007D814
+    std::vector<Person> people_;
+    struct Trigger { int x1, y1, x2, y2, param; };  // 0x000715A0 (0x14바이트)
+    std::vector<Trigger> triggers_;
+    const std::uint8_t* shade_table_ = nullptr;  // 0x00071658
 
-    int player_x_ = 0, player_y_ = 0, facing_ = 0, arg7_ = 0;
+    // 스크롤
+    int scroll_x_ = 0, scroll_y_ = 0;            // 0x0007D7FC, 0x0007D800
+    int max_scroll_x_ = 0, max_scroll_y_ = 0;    // 0x0007D804, 0x0007D808
+    int last_scroll_x_ = 0, last_scroll_y_ = 0;  // 0x0007D80C, 0x0007D810
+    int step_ = 0;       // 0x0007E512: 이번 칸에서 움직인 픽셀
+    int moving_ = 0;     // 0x0007E514
+    int speed_ = 1;      // 0x0007E510
+    int pan_ = 0;        // 0x0007E516: 픽셀 패닝 레지스터 값 (픽셀 x 2)
+    int pan_px_ = 0;     // 0x0007E548
+    int sub_x_ = 0;      // 0x0007E52C: 칸 안의 가로 스크롤 픽셀
+    int sub_y_ = 0;      // 0x0007E530
+    std::uint32_t prev_shown_ = 0, prev_draw_ = 0, prev_clean_ = 0;   // 0x0007E524, 0x0007E538, 0x0007E54C
+    std::uint32_t restore_from_ = 0, restore_to_ = 0, restore_src_ = 0;  // 0x0007E518, 0x0007E520, 0x0007E53C
+
+    // 주인공
+    int player_x_ = 0, player_y_ = 0;    // 0x0007E1E4, 0x0007E1E8
+    int drawn_x_ = 0, drawn_y_ = 0;      // 0x0007E1EC, 0x0007E1F0
+    int bob_ = 0;                        // 0x0007E1F4
+    int dir_ = 0;                        // 0x0007E1F8
+    int held_ = 0;                       // 0x0007E1F9
+    int sprite_move_ = 0;                // 0x0007E1FA
+    int layer_ = 0;                      // 0x0007E1FB
+    int frame_ = 0;                      // 0x0007E1FC
+    std::optional<formats::ImageBank> player_sprite_;      // 0x0007E1A4
+    std::vector<formats::ImageBank> person_sprites_;       // 0x00071578
+
+    // 타이머가 세우는 플래그
+    bool tick_walk_ = false;     // 0x0007E1DE
+    bool tick_wander_ = false;   // 0x0007E1E2
+    bool tick_tiles_ = false;    // 0x0007E044
+    std::uint32_t timer_ = 0;    // 0x0007FD48
+
+    // 타일 애니메이션: 화면에서 다시 그릴 칸 (0x0007C050)
+    struct AnimatedCell { int x, y, tile; };
+    std::vector<AnimatedCell> animated_;
+
+    // 팔레트 순환 두 개 (맵 머리 +0x10~+0x15, 0x0007FD5C/0x0007FD6C)
+    struct PaletteCycle {
+        bool on = false;
+        int first = 0, count = 0, delay = 0, phase = 0;
+        std::uint32_t last = 0;
+        std::vector<std::vector<std::uint8_t>> frames;
+    };
+    std::array<PaletteCycle, 2> cycles_{};
+
     int music_ = -1;  // 0x0007E2A8
+    bool tile_animation_ = true;  // 검증용
 };
 
 }  // namespace protocoss::game

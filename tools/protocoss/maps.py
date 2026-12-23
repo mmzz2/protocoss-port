@@ -69,6 +69,7 @@ class Map:
         n = self.width * self.height
         self.cells = list(struct.unpack_from(f"<{n}I", data, p))
         p += 4 * n
+        # 타일 애니메이션 범위 (u16 x, y, 폭, 높이; 칸 단위). 3a 에서는 출구로 잘못 짐작했었다.
         self.exits = [data[p + 8 * i:p + 8 * (i + 1)] for i in range(counts[0])]
         p += 8 * counts[0]
         self.people = [data[p + 0x36 * i:p + 0x36 * (i + 1)] for i in range(counts[1])]

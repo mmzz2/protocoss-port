@@ -31,16 +31,24 @@ void NewGame(Engine& engine) {
     }
     Field field(engine);
     ScriptVm vm(engine, field, *state);
+    field.SetScript(&vm);
+    field.SetState(&*state);
+    engine.Clock().SetTickHook([&field] { field.OnTimerTick(); });
+    struct ClearHook {
+        Engine& e;
+        ~ClearHook() { e.Clock().SetTickHook(nullptr); }
+    } clear_hook{engine};
+
     vm.LoadArea(0);
     state->Var(0) = 0;
     vm.Run(0);
 
-    // 원본의 메인 루프(0x00013148)는 3b 단계에서 옮긴다. 그때까지는 필드 화면을 유지하고,
+    // 메인 루프 (0x00013148). 원본은 여기서 끝나지 않는다. 메뉴(5단계)가 생기기 전까지는
     // Esc 를 누르면 (원본에 없는 동작으로) 타이틀로 돌아간다.
-    SDL_Log("field: area %d map %d (movement is not implemented yet, Esc returns to title)", field.Area(),
+    SDL_Log("field: area %d map %d (Esc returns to title until the menu is ported)", field.Area(),
             field.MapIndex());
     while (!engine.Keyboard().Take(input::scan::kEsc)) {
-        engine.Clock().WaitRetrace();
+        field.Frame();
     }
 }
 

@@ -315,6 +315,12 @@ int CommandNewGame(const fs::GameData& data, const char* out_path) {
     audio::Mixer mixer;
     system::RetraceClock clock;
     clock.SetAutoAdvance(true);
+    // 지역 이름 표시가 키를 기다린다. 스페이스 등 게임 동작이 있는 키를 피해 'A' 를 잠깐 누른다.
+    clock.SetPresenter([&] {
+        const auto r = clock.Retraces();
+        if (r == 200) keyboard.Press(0x1E);
+        if (r == 205) keyboard.Release(0x1E);
+    });
     game::Engine engine(data, vga, keyboard, mixer, clock);
     engine.Init();
     auto state = game::GameState::Parse(engine.ReadOrThrow(".\\DATA\\start.dat"));
@@ -324,6 +330,9 @@ int CommandNewGame(const fs::GameData& data, const char* out_path) {
     }
     game::Field field(engine);
     game::ScriptVm vm(engine, field, *state);
+    field.SetScript(&vm);
+    field.SetState(&*state);
+    clock.SetTickHook([&field] { field.OnTimerTick(); });
     vm.LoadArea(0);
     state->Var(0) = 0;
     vm.Run(0);
@@ -332,6 +341,77 @@ int CommandNewGame(const fs::GameData& data, const char* out_path) {
     std::printf("NEWGAME area %d map %d after %llu retraces\n", field.Area(), field.MapIndex(),
                 static_cast<unsigned long long>(clock.Retraces()));
     return WritePpm(out_path, screen, vga.Dac());
+}
+
+// 큰 맵을 방향키로 걸은 뒤, 조금씩 그려 온 배경이 처음부터 다시 그린 배경과 같은지 본다.
+int CommandWalk(const fs::GameData& data, int area, int map) {
+    video::Vga vga;
+    input::Keyboard keyboard;
+    audio::Mixer mixer;
+    system::RetraceClock clock;
+    clock.SetAutoAdvance(true);
+    game::Engine engine(data, vga, keyboard, mixer, clock);
+    engine.Init();
+    game::Field field(engine);
+    clock.SetTickHook([&field] { field.OnTimerTick(); });
+    field.LoadArea(area);
+    field.DebugSetTileAnimation(false);
+    game::FieldEntry entry;
+    entry.map = map;
+    entry.player_x = 0xA0;
+    entry.player_y = 0x68;
+    entry.frame = 8;
+    field.Enter(entry);
+
+    struct Leg { std::uint8_t key; int frames; };
+    const Leg legs[] = {{input::scan::kRight, 300}, {input::scan::kDown, 240}, {input::scan::kLeft, 160},
+                        {input::scan::kUp, 120},    {input::scan::kRight, 90}, {input::scan::kDown, 60}};
+    int failures = 0;
+    // 깨끗한 배경 페이지는 원본도 0xFFC0 에서 감싸는 복사 함수로만 다룬다. 그래서 같은 규칙으로 읽는다.
+    auto capture_clean = [&](std::vector<std::uint8_t>& out) {
+        const std::int64_t start = field.DebugCleanPage();
+        out.resize(320 * 200);
+        for (int y = 0; y < 200; ++y) {
+            for (int x = 0; x < 320; ++x) {
+                std::int64_t a = (start + y * 88 + x / 4) % video::kPageWrap;
+                if (a < 0) a += video::kPageWrap;
+                out[static_cast<std::size_t>(y) * 320 + x] = vga.At(static_cast<std::uint32_t>(a), x & 3);
+            }
+        }
+    };
+    for (const Leg& leg : legs) {
+        keyboard.Press(leg.key);
+        for (int i = 0; i < leg.frames; ++i) {
+            field.Frame();
+        }
+        keyboard.Release(leg.key);
+        for (int i = 0; i < 64 && !field.Aligned(); ++i) {
+            field.Frame();
+        }
+        {
+            // 보이는 화면도 남긴다 (눈으로 확인용)
+            std::vector<std::uint8_t> shown(320 * 200);
+            vga.CaptureVisible(shown.data());
+            WritePpm(("work/verify/walk_" + std::to_string(&leg - legs) + ".ppm").c_str(), shown, vga.Dac());
+        }
+        std::vector<std::uint8_t> incremental, fresh;
+        capture_clean(incremental);
+        field.DebugRedraw();
+        capture_clean(fresh);
+        int diff = 0;
+        for (std::size_t k = 0; k < fresh.size(); ++k) {
+            diff += incremental[k] != fresh[k];
+        }
+        std::printf("WALK key %02X -> scroll (%d, %d) player (%d, %d): %d differing pixel(s)\n", leg.key,
+                    field.ScrollX(), field.ScrollY(), field.PlayerX(), field.PlayerY(), diff);
+        if (diff != 0) {
+            const std::string base = "work/verify/walk_" + std::to_string(leg.key);
+            SDL_SaveFile((base + "_inc.raw").c_str(), incremental.data(), incremental.size());
+            SDL_SaveFile((base + "_fresh.raw").c_str(), fresh.data(), fresh.size());
+        }
+        failures += diff != 0;
+    }
+    return failures ? 1 : 0;
 }
 
 }  // namespace
@@ -352,6 +432,9 @@ int main(int argc, char** argv) {
     const std::string cmd = argv[1];
     if (cmd == "crc") {
         return CommandCrc(data);
+    }
+    if (cmd == "walk" && argc >= 5) {
+        return CommandWalk(data, std::atoi(argv[3]), std::atoi(argv[4]));
     }
     if (cmd == "maps") {
         return CommandMaps(data);

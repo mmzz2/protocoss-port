@@ -203,12 +203,12 @@ START.EXE     CD → 하드디스크 복사 (Borland C++)
 | 순위 | 항목 | 방법 |
 |---|---|---|
 | ★★ | `G&M` 이벤트 스크립트: 형식·흐름 제어·변수는 **해결 (3a)**, 명령 일부의 의미와 대사 표시 규칙이 남음 | [formats/script.md](formats/script.md) |
-| ★★ | `MAP`/`SOC`/`MDA`/`SDA`: 구조와 그리기는 **해결 (3a)**, 칸 속성 비트·인물·트리거 필드가 남음 | [formats/map.md](formats/map.md) |
+| ~~★★~~ | ~~`MAP`/`SOC`/`MDA`/`SDA`~~ | **해결 (3a, 3b)**: 칸 속성 비트, 인물, 트리거까지 [formats/map.md](formats/map.md) |
 | ~~★★★~~ | ~~`SPR`/`IMG`/`VIS` 픽셀 인코딩~~ | **해결 (1단계)**: [formats/](formats/README.md) |
 | ★★★ | 전투 규칙: 턴 순서, 데미지·명중 공식, AI, `MON_PARA`/`MON_GRP`/`LEV_PARA` 필드 | 전투 루틴 분석, DOSBox 디버거로 값 비교 |
 | ★★ | `MFA` 음악 포맷과 OPL 레지스터 사용 | 사운드 드라이버 루틴 분석, DOSBox OPL 캡처(DRO)와 대조 |
 | ★★ | 세이브 구조 (2,944 B) | 상태를 바꿔 가며 세이브 차분 비교 |
-| ★★ | 게임 타이밍: 이동 속도 (지연은 BIOS 틱 0x46C, 화면은 귀선 동기임을 2단계에서 확인) | 필드 루틴 분석 |
+| ★ | 게임 타이밍: 필드는 귀선마다 한 프레임, 이동 속도는 스크립트 변수 297번(픽셀/프레임)임을 3b에서 확인. 원본 영상과의 대조가 남음 | 레퍼런스 영상 |
 | ★★ | `ANI`, `AUTOANI`, `GUP`, `BACK.DAT/FXP` | 로더 분석 |
 | ★ | `END.MOV`, `PRO0.DAT`, PROLOGUE/ENDING 흐름, 각 EXE를 누가 실행하는지 | 별도 EXE 분석 |
 | ★ | 없는 파일 참조(`ITEM.SPR`, `MAGIC.SPR`, `forloop.eff`) | 호출 경로 확인 |

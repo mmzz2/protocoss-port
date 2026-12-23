@@ -32,7 +32,8 @@ void Vga::CaptureVisible(std::uint8_t* out) const {
     for (int y = 0; y < kVisibleHeight; ++y) {
         const std::uint32_t row = start_ + static_cast<std::uint32_t>(y) * kRowBytes;
         for (int x = 0; x < kVisibleWidth; ++x) {
-            out[y * kVisibleWidth + x] = At(row + static_cast<std::uint32_t>(x >> 2), x & 3);
+            const int px = x + panning_;
+            out[y * kVisibleWidth + x] = At(row + static_cast<std::uint32_t>(px >> 2), px & 3);
         }
     }
 }
@@ -75,6 +76,48 @@ void DrawTile8(Vga& vga, int x, int y, const std::uint8_t* tile, std::uint32_t p
             vga.At(a, plane) = *tile++;
             vga.At(a + 1, plane) = *tile++;
             a += kRowBytes;
+        }
+    }
+}
+
+void DrawMaskedTile8(Vga& vga, int x, int y, const std::uint8_t* tile, std::uint32_t page) {
+    const std::uint32_t base = static_cast<std::uint32_t>(y) * kRowBytes + (static_cast<std::uint32_t>(x) >> 2) + page;
+    for (int plane = 0; plane < 4; ++plane) {
+        std::uint32_t a = base;
+        for (int row = 0; row < 8; ++row) {
+            if (tile[0] != 0xFF) {
+                vga.At(a, plane) = tile[0];
+            }
+            if (tile[1] != 0xFF) {
+                vga.At(a + 1, plane) = tile[1];
+            }
+            tile += 2;
+            a += kRowBytes;
+        }
+    }
+}
+
+void DrawGlyph(Vga& vga, int x, int y, const std::uint8_t* glyph, int width, std::uint8_t color, std::uint32_t page) {
+    // 원본은 플레인마다 한 줄의 비트를 4픽셀 간격으로 훑는다. 결과는 보통의 1비트 그림과 같다.
+    const int stride = width / 8;
+    for (int row = 0; row < 16; ++row) {
+        for (int col = 0; col < width; ++col) {
+            if (glyph[row * stride + col / 8] & (0x80 >> (col % 8))) {
+                const int px = x + col;
+                vga.At(static_cast<std::uint32_t>(y + row) * kRowBytes + page + static_cast<std::uint32_t>(px >> 2), px & 3) = color;
+            }
+        }
+    }
+}
+
+void RemapRect(Vga& vga, int x, int y, int w, int h, const std::uint8_t* table, std::uint32_t page) {
+    const std::uint32_t base = static_cast<std::uint32_t>(y) * kRowBytes + (static_cast<std::uint32_t>(x) >> 2) + page;
+    for (int plane = 0; plane < 4; ++plane) {
+        for (int c = 0; c < (w >> 2); ++c) {
+            for (int r = 0; r < h; ++r) {
+                std::uint8_t& p = vga.At(base + static_cast<std::uint32_t>(c) + static_cast<std::uint32_t>(r) * kRowBytes, plane);
+                p = table[p];
+            }
         }
     }
 }

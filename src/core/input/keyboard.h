@@ -27,7 +27,10 @@ class Keyboard {
 public:
     // ---- 메인 스레드 ----
     // 누름. 자동 반복으로 다시 눌려도 부른다 (원본 키보드의 타이프매틱 반복과 같다).
-    void Press(std::uint8_t code) { state_[code].store(1, std::memory_order_relaxed); }
+    void Press(std::uint8_t code) {
+        state_[code].store(1, std::memory_order_relaxed);
+        last_pressed_.store(code, std::memory_order_relaxed);
+    }
     // 뗌. 게임이 직접 지우는 키(래치)는 떼어도 지우지 않는다.
     void Release(std::uint8_t code);
     void ReleaseAll();
@@ -36,9 +39,13 @@ public:
     bool Down(std::uint8_t code) const { return state_[code].load(std::memory_order_relaxed) != 0; }
     // 눌렸는지 보고 지운다.
     bool Take(std::uint8_t code) { return state_[code].exchange(0, std::memory_order_relaxed) != 0; }
+    // 마지막으로 누른 키 (원본 0x00071520: 키보드 인터럽트가 누를 때마다 스캔코드를 넣는다). 0 = 없음
+    std::uint8_t LastPressed() const { return last_pressed_.load(std::memory_order_relaxed); }
+    void ClearLastPressed() { last_pressed_.store(0, std::memory_order_relaxed); }
 
 private:
     std::array<std::atomic<std::uint8_t>, 256> state_{};
+    std::atomic<std::uint8_t> last_pressed_{0};
 };
 
 // 게임이 읽은 뒤 지우는 키인가

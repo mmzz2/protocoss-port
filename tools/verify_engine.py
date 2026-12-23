@@ -5,7 +5,7 @@
                                   [--game private/protocoss] [--reference <원본 스크린샷 PNG>]
 
 0. 데이터 없이 도는 자체 검사와, 타이틀에 키 입력을 넣어 메뉴가 골라지는지 확인한다.
-1. 맵 전체 렌더를 양쪽에서 대조하고, 새 게임 첫 필드 화면을 확인한다.
+1. 맵 전체 렌더를 양쪽에서 대조하고, 새 게임 첫 필드 화면을 확인하고, 마을을 걸으며 스크롤을 확인한다.
 2. 그림·VIS·한글 글리프를 양쪽에서 디코딩해 CRC32 를 비교한다.
 2. 타이틀 장면을 창 없이 돌린 화면을 원본 DOSBox 스크린샷과 픽셀 단위로 비교한다.
    (레퍼런스 기본값: 원본 폴더의 DosBox/protocos_000.png. 없으면 건너뛴다)
@@ -110,8 +110,12 @@ def compare_maps(exe, game):
 
 
 def compare_newgame(exe, game):
-    """새 게임 첫 화면 = 지역 0 맵 2, 스크롤 (0, 0), 팔레트 63/64 (필드 진입 0x0001F188 의 마지막 단계)."""
-    from PIL import Image, ImageChops
+    """새 게임 첫 화면 = 지역 0 맵 2, 스크롤 (0, 0), 팔레트 63/64 (필드 진입 0x0001F188 의 마지막 단계).
+
+    스프라이트(주인공과 인물), 팔레트 순환 색, 타일 애니메이션 범위는 맵 렌더와 다르므로 빼고 비교한다.
+    """
+    import struct
+    from PIL import Image
     out_dir = REPO / "work" / "verify"
     out_dir.mkdir(parents=True, exist_ok=True)
     ppm = out_dir / "newgame.ppm"
@@ -123,12 +127,37 @@ def compare_newgame(exe, game):
     _, _, px = maps.render(m, a.tileset(m.tileset))
     off = a.tileset_offsets[m.tileset]
     pal = palette.vga6_to_rgb(bytes(v * 63 // 64 for v in a.soc[off + 2:off + 2 + 768]))
-    expected = Image.frombytes("P", (320, 200), px[:320 * 200])
-    expected.putpalette(palette.flat(pal))
-    raw = ImageChops.difference(expected.convert("RGB"), got).tobytes()
-    count = sum(1 for i in range(0, len(raw), 3) if raw[i:i + 3] != b"\0\0\0")
-    print(f"newgame: {count} differing pixel(s) vs expected first field screen")
+    cycled = set()
+    for k in range(2):
+        first, last = m.header[0x10 + 3 * k], m.header[0x11 + 3 * k]
+        if first:
+            cycled.update(range(first, last + 1))
+    boxes = [(96 - 16, 56 - 16, 32, 48)]  # 주인공 (스크립트의 필드 진입 인자)
+    for p in m.people:
+        boxes.append((*struct.unpack_from("<2i", p, 4), 32, 48))
+    for rec in m.exits:  # 타일 애니메이션 범위 (칸 단위 x, y, 폭, 높이)
+        x, y, w, h = struct.unpack_from("<4H", rec, 0)
+        boxes.append((x * 8, y * 8, w * 8, h * 8))
+    got_px = got.load()
+    count = 0
+    for y in range(200):
+        for x in range(320):
+            if px[y * 320 + x] in cycled or any(bx <= x < bx + bw and by <= y < by + bh for bx, by, bw, bh in boxes):
+                continue
+            if got_px[x, y] != pal[px[y * 320 + x]]:
+                count += 1
+    print(f"newgame: {count} differing pixel(s) outside sprites and animations")
     return count == 0
+
+
+def check_walk(exe, game):
+    """마을(지역 0 맵 4)을 걸으며, 조금씩 스크롤해 온 배경이 처음부터 다시 그린 배경과 같은지 본다."""
+    r = subprocess.run([str(exe), "walk", str(game), "0", "4"], capture_output=True, text=True)
+    legs = [l for l in r.stdout.splitlines() if l.startswith("WALK")]
+    for l in legs:
+        print("  " + l)
+    print(f"walk: {len(legs)} legs, " + ("all match" if r.returncode == 0 else "MISMATCH"))
+    return r.returncode == 0 and len(legs) > 0
 
 
 def compare_title(exe, game, reference):
@@ -171,6 +200,7 @@ def main():
     ok = compare_decoders(args.exe, args.game) and ok
     ok = compare_maps(args.exe, args.game) and ok
     ok = compare_newgame(args.exe, args.game) and ok
+    ok = check_walk(args.exe, args.game) and ok
     ok = compare_title(args.exe, args.game, reference) and ok
     print("OK" if ok else "FAILED")
     sys.exit(0 if ok else 1)

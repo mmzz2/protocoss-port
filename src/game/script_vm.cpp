@@ -28,7 +28,7 @@ constexpr PendingOp kPending[] = {
     {0x0E, "load_summon_skill", "ww"}, {0x0F, "op0f", ""},
     {0x10, "shop", "ww"},             {0x11, "op11", "www"},
     {0x13, "op13", "w"},              {0x14, "op14", "w"},
-    {0x17, "op17", "s"},              {0x18, "op18", ""},
+    {0x18, "op18", ""},
     {0x19, "op19", ""},               {0x1A, "play_vis", "swww"},
     {0x1B, "panorama", ""},
 };
@@ -114,14 +114,21 @@ bool ScriptVm::Step() {
             entry.scroll_y = Word();
             entry.player_x = Word();
             entry.player_y = Word();
-            entry.facing = Word();
-            entry.arg7 = Word();
+            entry.frame = Word();
+            entry.layer = Word();
             entry.music = Word();
             if (op == 0x16) {
                 field_.Enter(entry);
             } else {
                 field_.MoveTo(entry);
             }
+            return true;
+        }
+        case 0x17: {  // 지역 이름 표시 (0x0001EB30)
+            const std::size_t start = ip_;
+            SkipString();
+            field_.ShowLocationName(std::string(script_->body.begin() + static_cast<std::ptrdiff_t>(start),
+                                                script_->body.begin() + static_cast<std::ptrdiff_t>(ip_ - 1)));
             return true;
         }
         case 0x08:

@@ -33,6 +33,9 @@ public:
     // ---- CRTC ----
     void SetStartAddress(std::uint32_t address) { start_ = address & (kVramBytes - 1); }
     std::uint32_t StartAddress() const { return start_; }
+    // 수평 픽셀 패닝 (0~3픽셀). 원본은 속성 레지스터 0x33 에 픽셀 x 2 를 쓴다.
+    void SetPanning(int pixels) { panning_ = pixels & 3; }
+    int Panning() const { return panning_; }
 
     // ---- DAC (6비트) ----
     void SetDac(int index, std::uint8_t r, std::uint8_t g, std::uint8_t b);
@@ -45,6 +48,7 @@ private:
     std::vector<std::uint8_t> vram_;
     std::array<std::uint8_t, 768> dac_{};
     std::uint32_t start_ = 0;
+    int panning_ = 0;
 };
 
 // 원본 그리기 함수. 좌표는 원본과 같은 가상 화면 좌표(보이는 영역 원점 = (16, 16)), page 는 VRAM 주소.
@@ -52,6 +56,12 @@ private:
 void DrawPlanarSprite(Vga& vga, int x, int y, const std::uint8_t* data, std::uint32_t page);
 // 8x8 맵 타일 (64바이트: 플레인 4개 x 8행 x 2바이트). x 는 4의 배수 (0x0002D19E)
 void DrawTile8(Vga& vga, int x, int y, const std::uint8_t* tile, std::uint32_t page);
+// 8x8 맵 타일, 0xFF 픽셀은 투명 (앞쪽 덮개 타일, 0x0002D1E6)
+void DrawMaskedTile8(Vga& vga, int x, int y, const std::uint8_t* tile, std::uint32_t page);
+// 1비트 글리프 (폭 8 또는 16, 높이 16, 한 줄에 폭/8 바이트, 최상위 비트가 왼쪽) 를 한 색으로 (0x0002D26E)
+void DrawGlyph(Vga& vga, int x, int y, const std::uint8_t* glyph, int width, std::uint8_t color, std::uint32_t page);
+// 사각형 안의 픽셀을 256바이트 색 변환표로 바꾼다 (반투명 그늘, 0x0002CF9D). w 는 4의 배수
+void RemapRect(Vga& vga, int x, int y, int w, int h, const std::uint8_t* table, std::uint32_t page);
 // 사각형 래치 복사, 원본 쪽이 kPageWrap 에서 감싼다. 줄당 (w/4 + 1)바이트 (0x0002CA5E)
 void CopyRectWrapSource(Vga& vga, int x, int y, int w, int h, std::uint32_t dst_page, std::uint32_t src_page);
 // 사각형 래치 복사, 대상 쪽이 kPageWrap 에서 감싼다. 줄당 (w/4)바이트 (0x0002CB5F)

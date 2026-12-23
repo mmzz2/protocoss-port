@@ -14,6 +14,9 @@ add_library(protocoss_core STATIC
     core/video/vga.cpp
     game/engine.cpp
     game/field.cpp
+    game/field_loop.cpp
+    game/field_move.cpp
+    game/field_people.cpp
     game/game_main.cpp
     game/game_state.cpp
     game/menu_key.cpp

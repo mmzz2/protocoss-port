@@ -25,18 +25,27 @@ void RetraceClock::WaitRetrace() {
     if (presenter_) {
         presenter_();
     }
-    std::unique_lock<std::mutex> lock(mutex_);
-    if (quit_) {
-        throw QuitRequested();
+    {
+        std::unique_lock<std::mutex> lock(mutex_);
+        if (quit_) {
+            throw QuitRequested();
+        }
+        if (auto_advance_) {
+            ++retraces_;
+        } else {
+            const std::uint64_t seen = retraces_;
+            cv_.wait(lock, [&] { return quit_ || retraces_ > seen; });
+            if (quit_) {
+                throw QuitRequested();
+            }
+        }
     }
-    if (auto_advance_) {
-        ++retraces_;
-        return;
-    }
-    const std::uint64_t seen = retraces_;
-    cv_.wait(lock, [&] { return quit_ || retraces_ > seen; });
-    if (quit_) {
-        throw QuitRequested();
+    const std::uint32_t now = BiosTicks();
+    while (ticks_seen_ != now) {
+        ++ticks_seen_;
+        if (tick_hook_) {
+            tick_hook_();
+        }
     }
 }
 

@@ -33,6 +33,11 @@ public:
 
     void SetPresenter(Presenter p) { presenter_ = std::move(p); }
 
+    // BIOS 틱마다 게임 스레드에서 부르는 함수 (원본의 타이머 인터럽트 0x0002BEB9 자리).
+    // 귀선을 기다린 뒤, 그사이 지난 틱 수만큼 부른다.
+    using TickHook = std::function<void()>;
+    void SetTickHook(TickHook hook) { tick_hook_ = std::move(hook); }
+
     // 자동 진행: 기다리지 않고 귀선마다 수를 하나씩 늘린다 (도구·테스트용).
     void SetAutoAdvance(bool on) { auto_advance_ = on; }
 
@@ -55,6 +60,8 @@ private:
     bool quit_ = false;
     bool auto_advance_ = false;
     Presenter presenter_;
+    TickHook tick_hook_;
+    std::uint32_t ticks_seen_ = 0;  // 게임 스레드만 쓴다
 };
 
 }  // namespace protocoss::system

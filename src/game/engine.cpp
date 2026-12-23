@@ -30,6 +30,11 @@ void Engine::Init() {
     SetDacScaled(0);
     faded_in = false;
 
+    font_ = formats::Font::Load(ReadOrThrow("HANGUL.FNT"), ReadOrThrow("ENGLISH.FNT"));
+    if (!font_) {
+        throw EngineError("broken HANGUL.FNT / ENGLISH.FNT");
+    }
+
     // 공용 효과음 16개 (0x0002B560: .\S&W\E%04d.EFF)
     for (int i = 0; i < static_cast<int>(sfx_.size()); ++i) {
         char name[32];
@@ -118,6 +123,41 @@ void Engine::DrawImage(int x, int y, std::size_t index, std::uint32_t page) {
         throw EngineError("image index out of range: " + std::to_string(index));
     }
     video::DrawPlanarSprite(vga_, x, y, image_bank_->Item(index), page);
+}
+
+void Engine::DrawText(int x, int y, const std::string& johab, std::uint8_t color, std::uint32_t page) {
+    const int start_x = x;
+    for (std::size_t i = 0; i < johab.size(); ++i) {
+        const auto c = static_cast<std::uint8_t>(johab[i]);
+        if (c < 0x80) {
+            if (c == '/') {
+                y += 16;
+                x = start_x;
+                continue;
+            }
+            if (x >= 0) {
+                video::DrawGlyph(vga_, x, y, font_->Ascii(c), 8, color, page);
+            }
+            x += 8;
+        } else {
+            if (i + 1 >= johab.size()) {
+                break;
+            }
+            const auto glyph = font_->Hangul(c, static_cast<std::uint8_t>(johab[++i]));
+            if (x >= 0) {
+                video::DrawGlyph(vga_, x, y, glyph.data(), 16, color, page);
+            }
+            x += 16;
+        }
+        if (x > 0x14F) {
+            return;
+        }
+    }
+}
+
+int Engine::Rand() {
+    rand_state_ = rand_state_ * 1103515245u + 12345u;
+    return static_cast<int>((rand_state_ >> 16) & 0x7FFF);
 }
 
 void Engine::PlaySfx(int index) {
