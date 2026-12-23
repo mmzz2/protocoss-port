@@ -3289,6 +3289,31 @@ void Battle::PartySpell(int n) {
         case 10: PSpellBiosAll(); return;
         case 11: PSpellRevive(); return;
         case 12: PSpellCureSilence(); return;
+        case 13: PSpellCureStone(); return;
+        case 14: PSpellCurePoison(); return;
+        case 15: PSpellAttackUp(); return;
+        case 16: PSpellDefenseUp(); return;
+        case 17: PSpellSpeed(); return;
+        case 18: PSpellMagicUp(); return;
+        case 19: PSpellTarka(); return;
+        case 20: PSpellRetarka(); return;
+        case 21: PSpellVaisha(); return;
+        case 22: PSpellUnvaisha(); return;
+        case 23: PSpellUnparzon(); return;
+        case 24: PSpellParzon(); return;
+        case 25: PSpellEscape(); return;
+        case 26: PSpellSamagael(); return;
+        case 27: PSpellSowroel(); return;
+        case 28: PSpellSilence(); return;
+        case 29: PSpellBarrier(); return;
+        case 30: PSpellStone(); return;
+        case 31: PSpellScan(); return;
+        case 32: PSpellRaise(); return;
+        case 33: PSpellSacrifice(); return;
+        case 34: PSpellOrbHeal(); return;
+        case 35: PSpellOrbHealAllSmall(); return;
+        case 36: PSpellOrbHealAllBig(); return;
+        case 37: PSpellOrbRevive(); return;
         default: break;
     }
     SDL_Log("battle: party spell %d effect is not implemented yet", n);
@@ -3868,6 +3893,665 @@ void Battle::PSpellCureSilence() {
         P(t)[0x93E3] = 1;
         Tint(6);
         ResetDac();
+    }
+}
+
+
+// 0x000440CA (13 소테리아): 돌이 된 동료 (상태 2) 를 풀고 게이지를 처음부터
+void Battle::PSpellCureStone() {
+    const int t = target_;
+    SceneWithPanelParty();
+    const int x = PS(t, 0x9328) + (FrameSize(t, 0) >> 1) - 5;
+    const int y = (FrameSize(t, 1) >> 1) + PS(t, 0x932A) - 7;
+    SetEffFrame(0x0B, 0);
+    if (P(t)[0x93E3] != 2) {
+        return;
+    }
+    Sfx(7);
+    do {
+        PlayEffect(x, y, 0x0B);
+        Present();
+    } while (EffFrame(0x0B) < 6);
+    P(t)[0x93E3] = 1;
+    SetPI(t, 8, 0);
+    SetPI(t, 0x0C, 0);
+    SetPI(t, 0x9344, BarLength(PU(t, 0x936B), PU(t, 0x936D)));
+    SetPI(t, 0x9348, BarLength(PU(t, 0x936F), PU(t, 0x9371)));
+    SceneWithPanelParty();
+    for (bool done = false; !done;) {
+        done = PlayEffect(x, y, 0x0B);
+        Present();
+    }
+}
+
+// 0x00044367 (14 언포이즌): 독 (상태 3) 을 풀고 공격·방어를 기본값으로
+void Battle::PSpellCurePoison() {
+    const int t = target_;
+    SceneWithPanelParty();
+    const int x = PS(t, 0x9328) + (FrameSize(t, 0) >> 1) - 5;
+    const int y = (FrameSize(t, 1) >> 1) + PS(t, 0x932A) - 7;
+    SetEffFrame(0x0C, 0);
+    if (P(t)[0x93E3] != 3) {
+        return;
+    }
+    Sfx(0x11);
+    do {
+        PlayEffect(x, y, 0x0C);
+        Present();
+    } while (EffFrame(0x0C) < 4);
+    P(t)[0x93E3] = 1;
+    SetPI(t, 8, 0);
+    SetPI(t, 0x0C, 0);
+    SceneWithPanelParty();
+    for (bool done = false; !done;) {
+        done = PlayEffect(x, y, 0x0C);
+        Present();
+    }
+    SetP16(t, 0x9375, PU(t, 0x20));
+    SetP16(t, 0x9379, PU(t, 0x24));
+}
+
+// 동료 하나에 효과 세트 set (같은 줄의 동료 뒤, 앞 줄 동료보다 먼저) (0x00044570 등)
+void Battle::AllyBuffEffect(int set, bool sfx_first) {
+    const int t = target_;
+    if (sfx_first) {
+        Sfx(0x13);
+    }
+    SceneWithPanel();
+    const int ty = PS(t, 0x932A);
+    const int ex = PS(t, 0x9328) + 0x1B;
+    const int ey = FrameSize(t, 1) + ty - 10;
+    SetEffFrame(set, 0);
+    if (!sfx_first) {
+        Sfx(0x13);
+    }
+    RunTicks(set, [&] {
+        for (std::size_t k = 0; k < pc_.size(); ++k) {
+            const int i = draw_order_[k];
+            DrawPc(PS(i, 0x9328), PS(i, 0x932A), i);
+            if (PS(i, 0x932A) == ty) {
+                ShowEffect(ex, ey, set);
+            }
+        }
+    });
+}
+
+// 0x00044570 (15 메이크업): 공격력 + 마법력 / 2 (기본값 x 2 까지)
+void Battle::PSpellAttackUp() {
+    const int t = target_;
+    AllyBuffEffect(0x20);
+    const int add = static_cast<std::int16_t>(PU(pc_turn_, 0x9381) / 2);
+    SetP16(t, 0x9375, PI(t, 0x20) * 2 < PU(t, 0x9375) + add ? PI(t, 0x20) * 2 : PU(t, 0x9375) + add);
+}
+
+// 0x000447D9 (16 프로텍트): 방어력 + 마법력 / 2 (기본값 x 2 까지)
+void Battle::PSpellDefenseUp() {
+    const int t = target_;
+    AllyBuffEffect(0x22);
+    const int add = static_cast<std::int16_t>(PU(pc_turn_, 0x9381) / 2);
+    SetP16(t, 0x9379, PI(t, 0x24) * 2 < PU(t, 0x9379) + add ? PI(t, 0x24) * 2 : PU(t, 0x9379) + add);
+}
+
+// 0x00044A42 (17 스피드): 민첩 + 마법력 / 2 (400 까지). 이미 기본값보다 빠르면 그대로.
+void Battle::PSpellSpeed() {
+    const int t = target_;
+    if (P(t)[0x93E3] == 5) {
+        return;
+    }
+    AllyBuffEffect(0x23, true);
+    const int add = static_cast<std::int16_t>(PU(pc_turn_, 0x9381) / 2);
+    if (PU(t, 0x937D) <= PI(t, 0x28)) {
+        SetP16(t, 0x937D, add + PU(t, 0x937D) < 0x191 ? PU(t, 0x937D) + add : 400);
+    }
+}
+
+// 0x00044CD7 (18 큐리): 마법력 + 시전자 마법력 / 2 (기본값 x 2 까지)
+void Battle::PSpellMagicUp() {
+    const int t = target_;
+    AllyBuffEffect(0x21);
+    const int add = static_cast<std::int16_t>(PU(pc_turn_, 0x9381) / 2);
+    SetP16(t, 0x9381, PI(t, 0x2C) * 2 < PU(t, 0x9381) + add ? PI(t, 0x2C) * 2 : PU(t, 0x9381) + add);
+}
+
+// 0x00044F40 (19 타르카): 일격값 +1 (10 까지)
+void Battle::PSpellTarka() {
+    const int t = target_;
+    AllyBuffEffect(0x2B);
+    SetP16(t, 0x9389, PU(t, 0x9389) + 1);
+    if (9 < PU(t, 0x9389)) {
+        SetP16(t, 0x9389, 10);
+    }
+}
+
+// 0x00045472 (21 바이샤): 회피값 +1 (10 까지)
+void Battle::PSpellVaisha() {
+    const int t = target_;
+    AllyBuffEffect(0x2C);
+    SetP16(t, 0x9385, PU(t, 0x9385) + 1);
+    if (9 < PU(t, 0x9385)) {
+        SetP16(t, 0x9385, 10);
+    }
+}
+
+// 몬스터 하나가 색표 0 으로 물들고 효과 set, 깜빡임 (0x00045144 / 0x00045676)
+void Battle::MonsterDebuffEffect(int set) {
+    const int t = target_;
+    SceneWithPanelParty();
+    SetEffFrame(set, 0);
+    const int x = MX(t) + S16(M(t) + 0x89);
+    const int y = MY(t) + S16(M(t) + 0x8B);
+    e_.SelectShade(0);
+    Sfx(0x0F);
+    for (bool done = false; !done;) {
+        if (EffFrame(set) < 2) {
+            DrawMonsterShaded(t);
+        }
+        done = PlayEffect(x, y, set);
+        Present();
+    }
+    e_.SelectShade(7);
+    SceneDeath(static_cast<int>(mon_.size()));
+    e_.SelectShade(0);
+    BlinkMonster(t, 11, [&](int k) { k % 4 == 0 ? DrawMonsterPlain(t) : DrawMonsterShaded(t); });
+    e_.SelectShade(7);
+}
+
+// 0x00045144 (20 리타르카): 몬스터의 일격값 -1
+void Battle::PSpellRetarka() {
+    MonsterDebuffEffect(1);
+    if (M(target_)[0x7D] != 0) {
+        --M(target_)[0x7D];
+    }
+}
+
+// 0x00045676 (22 언바이샤): 몬스터의 회피값 -1
+void Battle::PSpellUnvaisha() {
+    MonsterDebuffEffect(0x1A);
+    if (M(target_)[0x7C] != 0) {
+        --M(target_)[0x7C];
+    }
+}
+
+// 0x000459A4 (23 언파르죤): 모두의 마법력을 1/5 로. 다시 쓰면 원래대로 (원래 값은 동료 +0x30, 몬스터 +0x1C 에)
+void Battle::PSpellUnparzon() {
+    SceneWithPanelParty();
+    Present();
+    Sfx(0x13);
+    DimFlash(false, true, true);
+    for (std::size_t n = 0; n < pc_.size(); ++n) {
+        const int i = draw_order_[n];
+        if (PI(i, 0x30) == 0) {
+            SetPI(i, 0x30, PU(i, 0x9381));
+            SetP16(i, 0x9381, PI(i, 0x30) / 5);
+        } else {
+            SetP16(i, 0x9381, PI(i, 0x30));
+            SetPI(i, 0x30, 0);
+        }
+    }
+    for (int k = 0; k < mon_alive_n_; ++k) {
+        const int m = mon_alive_[static_cast<std::size_t>(k)];
+        if (MI(m, 0x1C) == 0) {
+            SetMI(m, 0x1C, MI(m, 0x73));
+            SetMI(m, 0x73, MI(m, 0x1C) / 5);
+        } else {
+            SetMI(m, 0x73, MI(m, 0x1C));
+            SetMI(m, 0x1C, 0);
+        }
+    }
+}
+
+// 0x00045E39 (24 파르죤): 모두의 마법력을 두 배로. 다시 쓰면 원래대로 (동료는 +0x2C 에 둔다)
+void Battle::PSpellParzon() {
+    SceneWithPanelParty();
+    Present();
+    Sfx(0x13);
+    DimFlash(true, true, false);
+    for (std::size_t n = 0; n < pc_.size(); ++n) {
+        const int i = static_cast<int>(n);
+        if (PI(i, 0x2C) == 0) {
+            SetPI(i, 0x2C, PU(i, 0x9381));
+            SetP16(i, 0x9381, PU(i, 0x9381) * 2);
+        } else {
+            SetP16(i, 0x9381, PI(i, 0x2C));
+            SetPI(i, 0x2C, 0);
+        }
+    }
+    for (int k = 0; k < mon_alive_n_; ++k) {
+        const int m = mon_alive_[static_cast<std::size_t>(k)];
+        if (MI(m, 0x1C) == 0) {
+            SetMI(m, 0x1C, MI(m, 0x73));
+            SetMI(m, 0x73, MI(m, 0x73) * 2);
+        } else {
+            SetMI(m, 0x73, MI(m, 0x1C));
+            SetMI(m, 0x1C, 0);
+        }
+    }
+}
+
+
+// 동료를 그리되 시전자는 돌아서서 (좌우를 뒤집어) shift 만큼 오른쪽에. move 면 시전자 자리를 0x20 옮긴다.
+void Battle::DrawPartyTurned(int shift, bool move) {
+    for (std::size_t n = 0; n < pc_.size(); ++n) {
+        const int i = draw_order_[n];
+        const std::uint8_t* set = PAni(i);
+        const std::uint8_t* f = set + 6 + I32(set + 2) * 0x43;
+        for (int k = 0; k < f[0]; ++k) {
+            const int x = PS(i, 0x9328) + S16(f + 0x17 + k * 2);
+            const int y = PS(i, 0x932A) + S16(f + 0x2D + k * 2);
+            const std::uint8_t* spr = PcFrame(i, U16(f + 1 + k * 2));
+            if (i == pc_turn_) {
+                DrawClipped(x + shift, y, spr, true);
+                if (move) {
+                    SetP16(i, 0x9328, PS(i, 0x9328) + 0x20);
+                    SetP16(i, 0x932C, PS(i, 0x932C) + 0x20);
+                }
+            } else {
+                video::DrawPlanarSprite(e_.Vga(), x, y, spr + 4, D());
+            }
+        }
+    }
+    Present();
+}
+
+// 0x000462B2 (25 텔레포): 화면이 세 번 어두워졌다 밝아지고, 성공하면 시전자가 돌아서서 달아난다 (전투 끝)
+void Battle::PSpellEscape() {
+    Sfx(0x13);
+    SceneWithPanel();
+    DrawPartyTurned(0x10, false);
+    for (int round = 0; round < 3; ++round) {
+        for (int k = 0x20; 0x10 < k; --k) {
+            e_.SetDacFraction(k, 0x20);
+            WaitShown();
+        }
+        DrawPartyTurned(0x10, false);
+        for (int k = 0x10; k < 0x20; ++k) {
+            e_.SetDacFraction(k, 0x20);
+            WaitShown();
+        }
+    }
+    e_.SetDacFraction(0x20, 0x20);
+    // 원본 그대로: 0~9 난수가 시전자의 회피값보다 크면 성공한다
+    if (flag_ == 0 && PU(pc_turn_, 0x9385) < Rand(10)) {
+        e_.SetDacFraction(0x10, 0x20);
+        DrawPartyTurned(0x20, true);
+        fled_ = true;
+    } else {
+        Sfx(0x19);
+    }
+}
+
+// 0x000468B4 (26 사마가엘, 체력 마법력 x 2) / 0x00046FD5 (27 소우로엘, 마력 마법력 / 4): 몬스터의 기운을 빨아 시전자가 가져온다
+void Battle::PSpellDrain(bool mp) {
+    const int t = target_;
+    const int set = mp ? 0x25 : 0x24;
+    SceneWithPanelParty();
+    SetEffFrame(set, 0);
+    const int my = MY(t);
+    const int mx = MX(t) + S16(M(t) + 0x89) + 10;
+    const int mny = my + S16(M(t) + 0x8B) + 5;
+    Sfx(0x0B);
+    for (bool done = false; !done;) {
+        done = PlayEffect(mx, mny, set);
+        for (int j = 0; j < mon_alive_n_; ++j) {
+            const int o = mon_alive_[static_cast<std::size_t>(j)];
+            if (my < MY(o)) {
+                DrawMonsterPlain(o);
+            }
+        }
+        Present();
+    }
+    SceneWithPanelParty();
+    Present();
+    Tint(mp ? 2 : 0);
+    ResetDac();
+    SceneWithPanelParty();
+    const int c = pc_turn_;
+    const int cy = PS(c, 0x932A);
+    const int cx = PS(c, 0x9328) + (FrameSize(c, 0) >> 1) - 5;
+    const int ccy = (FrameSize(c, 1) >> 1) + cy - 5;
+    SetEffFrame(set, EffCount(set) - 1);  // 거꾸로 돌린다
+    tick_ = 0;
+    do {
+        do {
+            for (std::size_t k = 0; k < pc_.size(); ++k) {
+                const int i = draw_order_[k];
+                DrawPc(PS(i, 0x9328), PS(i, 0x932A), i);
+                if (PS(i, 0x932A) == cy) {
+                    ShowEffect(cx, ccy, set);
+                }
+            }
+            Present();
+        } while (tick_ == 0);
+        tick_ = 0;
+        SetEffFrame(set, EffFrame(set) - 1);
+    } while (-1 < EffFrame(set));
+    SceneDeath(static_cast<int>(mon_.size()));
+    e_.SelectShade(mp ? 3 : 2);
+    BlinkMonster(t, 11, [&](int k) { k % 4 == 0 ? DrawMonsterPlain(t) : DrawMonsterShaded(t); });
+    e_.SelectShade(7);
+    int x = 0, y = 0;
+    MonNumberAt(t, x, y);
+    const int off = mp ? 0x57 : 0x4F;
+    int amount = static_cast<std::int16_t>(mp ? PU(c, 0x9381) >> 2 : PU(c, 0x9381) * 2);
+    if (MI(t, off) < amount) {
+        amount = static_cast<std::int16_t>(MI(t, off));
+        SetMI(t, off, 0);
+    } else {
+        SetMI(t, off, MI(t, off) - amount);
+    }
+    SceneWithPanelParty();
+    ShowNumber(x, y, mp ? 1 : 0x50, amount);
+    const int cur = mp ? 0x936F : 0x936B;
+    const int max = mp ? 0x9371 : 0x936D;
+    if (PU(c, max) < PU(c, cur) + amount) {
+        amount = static_cast<std::int16_t>(PU(c, max) - PU(c, cur));
+        SetP16(c, cur, PU(c, max));
+    } else {
+        SetP16(c, cur, PU(c, cur) + amount);
+    }
+    PcNumberAt(c, x, y);
+    if (amount != 0) {
+        ShowNumber(x, y, mp ? 0x87 : 0x48, amount);
+    }
+}
+
+// 몬스터 하나에 효과를 씌우고 깜빡인 뒤, 견디지 못하면 상태 status (0x0004771B / 0x00047D24)
+void Battle::MonsterStatusSpell(int set, int shade, int frames_before, int status, int tint, int sfx) {
+    const int t = target_;
+    SceneWithPanelParty();
+    SetEffFrame(set, 0);
+    const int my = MY(t);
+    if (frames_before >= 0) {
+        e_.SelectShade(shade);
+    }
+    Sfx(sfx);
+    for (bool done = false; !done;) {
+        if (frames_before >= 0 && frames_before < EffFrame(set)) {
+            DrawMonsterShaded(t);
+        }
+        if (frames_before < 0) {
+            done = PlayEffect((MSpr(t)[0] >> 1) + MX(t) - 0x23, MSpr(t)[2] + my - 0x4C, set);
+            for (int j = 0; j < mon_alive_n_; ++j) {
+                const int o = mon_alive_[static_cast<std::size_t>(j)];
+                if (my < MY(o)) {
+                    DrawMonsterPlain(o);
+                }
+            }
+        } else {
+            done = PlayEffect(MX(t) + (MSpr(t)[0] >> 1), my - 0x1E + S16(M(t) + 0x8B), set);
+        }
+        Present();
+    }
+    e_.SelectShade(7);
+    SceneDeath(static_cast<int>(mon_.size()));
+    e_.SelectShade(shade);
+    if (frames_before < 0) {
+        BlinkMonster(t, 11, [&](int k) { k % 4 == 0 ? DrawMonsterShaded(t) : DrawMonsterPlain(t); });
+    } else {
+        BlinkMonster(t, 11, [&](int k) { k % 4 == 0 ? DrawMonsterPlain(t) : DrawMonsterShaded(t); });
+    }
+    e_.SelectShade(7);
+    int x = 0, y = 0;
+    MonNumberAt(t, x, y);
+    SceneWithPanelParty();
+    if (MonResist(t, 5) < Rand(10) && flag_ == 0) {
+        SetMI(t, 0x10, status);
+        if (tint >= 0) {
+            Tint(tint);
+            ResetDac();
+        }
+    } else {
+        ShowNumber(x, y, 0x87, 0);
+    }
+}
+
+// 0x0004771B (28 사일런스): 몬스터가 침묵 (상태 4) 에 걸린다
+void Battle::PSpellSilence() {
+    MonsterStatusSpell(0x26, 3, -1, 4, 2, 0x13);
+}
+
+// 0x00047D24 (30 스톤): 몬스터가 돌 (상태 2) 이 된다
+void Battle::PSpellStone() {
+    MonsterStatusSpell(0x28, 4, 0x0B, 2, -1, 7);
+}
+
+// 0x00047AD8 (29 배리어): 시전자 앞에 방벽 (효과 0x27 네 바퀴). 방벽 값 (+0x34) = 마법력 x 4
+void Battle::PSpellBarrier() {
+    const int c = pc_turn_;
+    SceneWithPanel();
+    const int cy = PS(c, 0x932A);
+    const int ex = PS(c, 0x9328) - 0x0F;
+    SetEffFrame(0x27, 0);
+    tick_ = 0;
+    Sfx(0x13);
+    for (int rounds = 4; rounds != 0;) {
+        for (std::size_t k = 0; k < pc_.size(); ++k) {
+            const int i = draw_order_[k];
+            DrawPc(PS(i, 0x9328), PS(i, 0x932A), i);
+            if (PS(i, 0x932A) == cy) {
+                ShowEffect(ex, cy, 0x27);
+            }
+        }
+        Present();
+        if (tick_ != 0) {
+            tick_ = 0;
+            SetEffFrame(0x27, EffFrame(0x27) + 1);
+            if (EffCount(0x27) <= EffFrame(0x27)) {
+                SetEffFrame(0x27, 0);
+                --rounds;
+            }
+        }
+    }
+    const int value = static_cast<std::int16_t>(PU(c, 0x9381) << 2);
+    SetPI(c, 0x34, value);
+    SceneWithPanelParty();
+    ShowNumber(PS(c, 0x9328) - 0x14, PS(c, 0x932A), 0x50, value);
+}
+
+
+// 0x000480B9 (32): 효과 7, 쓰러진 동료면 되살리고 체력 +1
+void Battle::PSpellRaise() {
+    const int t = target_;
+    SceneWithPanelParty();
+    int x = 0, y = 0;
+    PcNumberAt(t, x, y);
+    SetEffFrame(7, 0);
+    Sfx(8);
+    for (bool done = false; !done;) {
+        done = PlayEffect(x - 5, y, 7);
+        Present();
+    }
+    if (P(t)[0x93E3] == 5) {
+        ItemEffect(9, t, 0);
+    }
+    int heal = 1;
+    if (PU(t, 0x936D) < PU(t, 0x936B) + 1) {
+        heal = static_cast<std::int16_t>(PU(t, 0x936D) - PU(t, 0x936B));
+        SetP16(t, 0x936B, PU(t, 0x936D));
+    } else {
+        SetP16(t, 0x936B, PU(t, 0x936B) + 1);
+    }
+    SceneWithPanelParty();
+    if (heal != 0) {
+        ShowNumber(x, y, 0x48, heal);
+    }
+}
+
+// 0x000483D2 (33): 시전자가 쓰러지는 대신 다른 동료를 모두 되살려 체력을 다 채운다 (모두 살아 있으면 아무 일도 없다)
+void Battle::PSpellSacrifice() {
+    const int n = static_cast<int>(pc_.size());
+    if (n == pc_alive_n_) {
+        return;
+    }
+    const int c = pc_turn_;
+    std::array<int, 5> x{}, y{};
+    for (int i = 0; i < n; ++i) {
+        PcNumberAt(i, x[static_cast<std::size_t>(i)], y[static_cast<std::size_t>(i)]);
+        x[static_cast<std::size_t>(i)] -= 5;
+    }
+    SceneWithPanelParty();
+    SetEffFrame(7, 0);
+    Sfx(0x10);
+    RunTicks(7, [&] {
+        for (int i = 0; i < n; ++i) {
+            if (i != c) {
+                ShowEffect(x[static_cast<std::size_t>(i)], y[static_cast<std::size_t>(i)], 7);
+            }
+        }
+    });
+    SceneWithPanelParty();
+    for (int i = 0; i < n; ++i) {
+        if (i == c) {
+            continue;
+        }
+        ItemEffect(9, i, 0);
+        SetP16(i, 0x936B, PU(i, 0x936D));
+        if (PU(i, 0x936B) != 0) {
+            ShowNumber(x[static_cast<std::size_t>(i)], y[static_cast<std::size_t>(i)], 0x48, PU(i, 0x936B));
+        }
+    }
+    SceneWithPanel();
+    DrawParty();
+    Present();
+    SetPI(c, 0x0C, 5);
+    SetI32(PAni(c) + 2, 0);
+    busy_[static_cast<std::size_t>(c)] = 1;
+    while (busy_[static_cast<std::size_t>(c)] != 0) {
+        DrawParty();
+        Present();
+        AdvanceAniOf(c);
+    }
+    Fallen(c);
+    SetPI(c, 8, 10);
+    P(c)[0x93E3] = 5;
+    SetPI(c, 0x0C, 10);
+}
+
+// 체력을 amount 만큼 (최대까지) 채우고 채운 양을 shown[slot] 에
+void Battle::HealShown(int i, int amount, std::array<int, 5>& shown, int slot) {
+    if (PU(i, 0x936D) < amount + PU(i, 0x936B)) {
+        amount = PU(i, 0x936D) - PU(i, 0x936B);
+    }
+    SetP16(i, 0x936B, PU(i, 0x936B) + amount);
+    shown[static_cast<std::size_t>(slot)] = amount;
+}
+
+// 효과 세트를 틱 둘마다 한 프레임 (0x00048706 등)
+// 0x00048706 (34): 동료 하나의 체력을 구슬 레벨 x 128 채운다
+void Battle::PSpellOrbHeal() {
+    const int t = target_;
+    SceneWithPanelParty();
+    const int ty = PS(t, 0x932A);
+    const int ex = PS(t, 0x9328) + (FrameSize(t, 0) >> 1) - 0x1D;
+    const int ey = FrameSize(t, 1) + ty - 0x0D;
+    tick_ = 0;
+    SetEffFrame(6, 0);
+    Sfx(8);
+    do {
+        do {
+            for (std::size_t k = 0; k < pc_.size(); ++k) {
+                const int i = draw_order_[k];
+                DrawPc(PS(i, 0x9328), PS(i, 0x932A), i);
+                if (PS(i, 0x932A) == ty) {
+                    ShowEffect(ex, ey, 6);
+                }
+            }
+            Present();
+        } while (tick_ < 2);
+        tick_ = 0;
+        SetEffFrame(6, EffFrame(6) + 1);
+    } while (EffFrame(6) < EffCount(6));
+    std::array<int, 5> shown{};
+    HealShown(t, OrbLevel(pc_turn_) * 0x80, shown, 0);
+    SceneWithPanelParty();
+    int x = 0, y = 0;
+    PcNumberAt(t, x, y);
+    if (shown[0] != 0) {
+        ShowNumber(x, y, 0x48, shown[0]);
+    }
+}
+
+// 0x00048A2A (35: 구슬 레벨 x 256 / 살아 있는 동료 수) / 0x00048D70 (36: 구슬 레벨 x (500 / 동료 수)): 동료 모두 회복.
+// 원본은 쓰러진 동료의 체력도 올린다.
+void Battle::PSpellOrbHealAll(bool big) {
+    const int n = static_cast<int>(pc_.size());
+    const int set = big ? 0x29 : 6;
+    std::array<int, 5> ex{}, ey{};
+    for (int k = 0; k < n; ++k) {
+        const int i = draw_order_[static_cast<std::size_t>(k)];
+        ex[static_cast<std::size_t>(k)] = PS(i, 0x9328) + (FrameSize(i, 0) >> 1) + (big ? 5 : -0x1D);
+        ey[static_cast<std::size_t>(k)] = PS(i, 0x932A) + FrameSize(i, 1) + (big ? -0x28 : -0x0D);
+    }
+    SceneWithPanelParty();
+    Sfx(8);
+    tick_ = 0;
+    SetEffFrame(set, 0);
+    do {
+        do {
+            for (int k = 0; k < n; ++k) {
+                ShowEffect(ex[static_cast<std::size_t>(k)], ey[static_cast<std::size_t>(k)], set);
+            }
+            Present();
+        } while (tick_ < 2);
+        tick_ = 0;
+        SetEffFrame(set, EffFrame(set) + 1);
+    } while (EffFrame(set) < EffCount(set));
+    const int level = OrbLevel(pc_turn_);
+    std::array<int, 5> shown{};
+    for (int i = 0; i < n; ++i) {
+        const int amount = big ? level * (500 / n) : (level << 8) / std::max(1, pc_alive_n_);
+        HealShown(i, amount, shown, i);
+        SceneWithPanelParty();
+        int x = 0, y = 0;
+        PcNumberAt(i, x, y);
+        if (shown[static_cast<std::size_t>(i)] != 0) {
+            ShowNumber(x, y, 0x48, shown[static_cast<std::size_t>(i)]);
+        }
+    }
+}
+
+// 0x000490BA (37): 쓰러진 동료 하나를 되살려 체력을 다 채운다
+void Battle::PSpellOrbRevive() {
+    const int t = target_;
+    if (P(t)[0x93E3] != 5) {
+        return;
+    }
+    Sfx(8);
+    const int ty = PS(t, 0x932A);
+    const int ex = PS(t, 0x9328) + (FrameSize(t, 0) >> 1) + 5;
+    const int ey = FrameSize(t, 1) + ty - 0x28;
+    SceneWithPanelParty();
+    tick_ = 0;
+    SetEffFrame(0x29, 0);
+    do {
+        do {
+            for (std::size_t k = 0; k < pc_.size(); ++k) {
+                const int i = draw_order_[k];
+                DrawPc(PS(i, 0x9328), PS(i, 0x932A), i);
+                if (PS(i, 0x932A) == ty) {
+                    ShowEffect(ex, ey, 0x29);
+                }
+            }
+            Present();
+        } while (tick_ < 2);
+        tick_ = 0;
+        SetEffFrame(0x29, EffFrame(0x29) + 1);
+    } while (EffFrame(0x29) < EffCount(0x29));
+    ItemEffect(9, t, 0);
+    int shown = PU(t, 0x936D);
+    if (PU(t, 0x936B) == 0) {
+        SetP16(t, 0x936B, PU(t, 0x936D));
+    } else {
+        shown = PU(t, 0x936D) - PU(t, 0x936B);
+        SetP16(t, 0x936B, PU(t, 0x936D));
+    }
+    Tint(6);
+    ResetDac();
+    SceneWithPanelParty();
+    int x = 0, y = 0;
+    PcNumberAt(t, x, y);
+    if (shown != 0) {
+        ShowNumber(x, y, 0x48, shown);
     }
 }
 

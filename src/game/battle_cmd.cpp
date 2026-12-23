@@ -300,7 +300,7 @@ bool Battle::Flee() {
                 const int y = PS(i, 0x932A) + S16(f + 0x2D + k * 2);
                 const std::uint8_t* spr = PcFrame(i, U16(f + 1 + k * 2));
                 if (i == pc_turn_) {
-                    DrawClipped(x + shift, y, spr);
+                    DrawClipped(x + shift, y, spr, true);  // 0x00063A58: 돌아서서 (좌우를 뒤집어) 달아난다
                     if (move) {
                         SetP16(i, 0x9328, PS(i, 0x9328) + 0x20);
                         SetP16(i, 0x932C, PS(i, 0x932C) + 0x20);
@@ -756,7 +756,7 @@ bool Battle::ScanTarget() {
     }
 }
 
-// 0x000578C1 + 0x000574CC: 아이템 몸짓, 효과 7, 몬스터의 체력·마력·레벨을 보인다
+// 0x000578C1: 아이템 몸짓 뒤 0x000574CC
 void Battle::Scan(int m) {
     PanelDown();
     SetPI(pc_turn_, 8, PI(pc_turn_, 0x0C));
@@ -775,6 +775,12 @@ void Battle::Scan(int m) {
         Present();
     }
     target_ = m;
+    ScanEffect();
+}
+
+// 0x000574CC (마법 31 스캔과 같다): 효과 7, 대상 몬스터의 체력·마력·레벨
+void Battle::ScanEffect() {
+    const int m = target_;
     SceneWithPanelParty();
     int x = S16(M(m) + 0x24) + S16(M(m) + 0x89);
     int y = S16(M(m) + 0x26) + S16(M(m) + 0x8B);

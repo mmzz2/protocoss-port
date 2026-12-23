@@ -219,6 +219,7 @@ private:
     int ItemEffect(int kind, int t, int item);  // 0x00055DD8
     bool ScanTarget();           // 0x000579EE
     void Scan(int m);            // 0x000578C1 + 0x000574CC
+    void ScanEffect();           // 0x000574CC
     void BuildOrbSpells();       // 0x0005310D
     void BuildLearnedSpells();   // 0x00053015
     bool Magic();                // 0x000551EE
@@ -261,6 +262,39 @@ private:
     int MemberMagicDamage(int m);            // 0x00040688
     int MemberMagicDamageAll(int m);         // 0x00040843
     void RunTicks(int set, const std::function<void()>& draw);
+    int OrbLevel(int i) { return P(i)[0x938E + P(i)[0x938E]]; }
+    void HealShown(int i, int amount, std::array<int, 5>& shown, int slot);
+    void PSpellScan() { ScanEffect(); }
+    void PSpellRaise();
+    void PSpellSacrifice();
+    void PSpellOrbHeal();
+    void PSpellOrbHealAll(bool big);
+    void PSpellOrbRevive();
+    void PSpellOrbHealAllSmall() { PSpellOrbHealAll(false); }
+    void PSpellOrbHealAllBig() { PSpellOrbHealAll(true); }
+    void DrawPartyTurned(int shift, bool move);
+    void PSpellDrain(bool mp);
+    void MonsterStatusSpell(int set, int shade, int frames_before, int status, int tint, int sfx);
+    void PSpellEscape();
+    void PSpellSamagael() { PSpellDrain(false); }
+    void PSpellSowroel() { PSpellDrain(true); }
+    void PSpellSilence();
+    void PSpellBarrier();
+    void PSpellStone();
+    void AllyBuffEffect(int set, bool sfx_first = false);
+    void MonsterDebuffEffect(int set);
+    void PSpellCureStone();
+    void PSpellCurePoison();
+    void PSpellAttackUp();
+    void PSpellDefenseUp();
+    void PSpellSpeed();
+    void PSpellMagicUp();
+    void PSpellTarka();
+    void PSpellRetarka();
+    void PSpellVaisha();
+    void PSpellUnvaisha();
+    void PSpellUnparzon();
+    void PSpellParzon();
     int MonResist(int m, int add);  // 0x000409F0
     void ShowDraw();
     void KillOrRevive(int m);
