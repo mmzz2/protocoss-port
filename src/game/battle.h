@@ -11,6 +11,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -185,6 +186,53 @@ private:
     int MemberDamage(int target);  // 0x000587C2
     void StepForward();          // 0x0005E812
     bool Unimplemented(const char* what);
+    static int BarLength(int value, int max);  // 0x000642EB 의 막대 길이
+
+    // ---- 명령 (battle_cmd.cpp) ----
+    // 아이콘 목록 상태 (아이템 0x00080D1F~, 구슬 마법 0x00071F56~, 배운 마법 0x00071F50~)
+    struct GridList {
+        int count = 0, index = 0, col = 0, row = 0, page = 0, cx = 0, cy = 0, more = 0;
+        std::function<int(int)> icon, cost, spell;
+        std::function<std::string(int)> name;
+        std::function<bool(int)> affordable;
+    };
+    void SetupLists();
+    void SceneList();            // 0x0005DC30
+    void SceneCross(int frame);  // 0x0005DFD0
+    int DrawGrid(const GridList& g, int table);
+    void DrawList(GridList& g, int table, bool arrows);
+    void MoveList(GridList& g, int key, bool rows);
+    void CastPose(int set);      // 0x0005323A
+    int CastSet() const;         // LEV_PARA +0x0D
+    bool IdleWhileChoosing(bool choosing);
+    bool Guard();                // 0x000559F8
+    void Defend();               // 0x00055955
+    bool Flee();                 // 0x00055507
+    void BuildItemList();        // 0x00055C21
+    bool Items();                // 0x0005839D
+    bool ItemTarget();           // 0x00057DB9
+    void UseItemOn(int t);       // 0x00057187
+    int ItemEffect(int kind, int t, int item);  // 0x00055DD8
+    bool ScanTarget();           // 0x000579EE
+    void Scan(int m);            // 0x000578C1 + 0x000574CC
+    void BuildOrbSpells();       // 0x0005310D
+    void BuildLearnedSpells();   // 0x00053015
+    bool Magic();                // 0x000551EE
+    bool SpellList(bool orb);    // 0x00054BB7 / 0x0005441B
+    bool OrbMagic();
+    bool LearnedMagic();
+    void CastOnSelf();           // 0x00053977
+    bool CastOnAllAllies();      // 0x000539C4
+    void CastNoTarget();         // 0x00053353
+    bool CastOnEnemy();          // 0x00053A04
+    bool CastOnAllEnemies();     // 0x00053E28
+    bool CastOnAlly();           // 0x000533EE
+    void BuildSummons();         // 0x0002D952
+    bool Summon();               // 0x0002F8A3
+
+    // ---- 마법 효과 (battle_spell.cpp) ----
+    void PartySpell(int n);      // 0x00071DF4 표
+    void MonsterSpell(int n);    // 0x00071C98 표
     std::string RecordName(const std::uint8_t* rec) const;  // 기록 앞의 이름 (21바이트)
     void Sfx(int n);             // 0x00061291
 
@@ -240,6 +288,13 @@ private:
     int number_color_ = 0;       // 0x00072017
     int clip_flags_ = 0;         // 0x000C5CAC
     int monster_spell_ = 0xFF;   // 0x00080D40
+    GridList items_, orb_list_, learned_list_;
+    std::array<std::uint8_t, 0x27> item_list_{};      // 0x00080CF8
+    std::array<std::uint8_t, 8> orb_spells_{};        // 0x00080C78
+    std::array<std::uint8_t, 0x58> learned_spells_{}; // 0x00080C7D
+    int orb_ = 0;                // 0x00071F5C: 장착한 구슬 - 1
+    int chosen_spell_ = 0xFF;    // 0x00071F67
+    int summon_count_ = 0;       // 0x00080C45
 };
 
 }  // namespace protocoss::game

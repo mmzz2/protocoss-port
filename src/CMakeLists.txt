@@ -14,7 +14,9 @@ add_library(protocoss_core STATIC
     core/system/retrace_clock.cpp
     core/video/vga.cpp
     game/battle.cpp
+    game/battle_cmd.cpp
     game/battle_draw.cpp
+    game/battle_spell.cpp
     game/battle_turn.cpp
     game/engine.cpp
     game/field.cpp

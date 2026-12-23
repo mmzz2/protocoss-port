@@ -52,7 +52,9 @@ std::uint32_t U32At(const std::vector<std::uint8_t>& v, std::size_t at) {
 
 }  // namespace
 
-Battle::Battle(Engine& engine, Field& field, GameState& state) : e_(engine), field_(field), state_(state) {}
+Battle::Battle(Engine& engine, Field& field, GameState& state) : e_(engine), field_(field), state_(state) {
+    SetupLists();
+}
 
 Battle::~Battle() = default;
 

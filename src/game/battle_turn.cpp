@@ -16,8 +16,10 @@ namespace {
 // 게이지 속도 보정 (0x000721C1): 살아 있는 몬스터 + 동료 수마다. [10] 은 원본이 표 다음 값(0x000721E9 의 앞 4바이트)을 읽는다.
 constexpr int kSpeedAdjust[11] = {0, 45, 38, 29, 17, 9, 0, -9, -19, -29, 0x00100014};
 
+}  // namespace
+
 // 막대 길이 (0x000642EB): trunc(값 / (최대 / 17.0f) + 0.5)
-int Bar(int value, int max) {
+int Battle::BarLength(int value, int max) {
     const float unit = static_cast<float>(max) / 17.0f;
     if (std::fabs(unit) == 0.0f) {
         return 0;
@@ -25,6 +27,7 @@ int Bar(int value, int max) {
     return static_cast<int>(static_cast<double>(value) / static_cast<double>(unit) + 0.5);
 }
 
+namespace {
 }  // namespace
 
 // 0x0005E7B3: 부를 때마다 BIOS 틱 + 횟수로 다시 씨를 뿌린다
@@ -105,8 +108,8 @@ void Battle::UpdateBars() {
     const double adjust = static_cast<float>(kSpeedAdjust[mon_alive_n_ + pc_alive_n_] + 0x28);
     for (std::size_t n = 0; n < pc_.size(); ++n) {
         const int i = static_cast<int>(n);
-        SetPI(i, 0x9344, Bar(PU(i, 0x936B), PU(i, 0x936D)));
-        SetPI(i, 0x9348, Bar(PU(i, 0x936F), PU(i, 0x9371)));
+        SetPI(i, 0x9344, BarLength(PU(i, 0x936B), PU(i, 0x936D)));
+        SetPI(i, 0x9348, BarLength(PU(i, 0x936F), PU(i, 0x9371)));
         const int st = P(i)[0x93E3];
         if (st == 2 || st == 5 || st == 0 || PI(i, 0x9340) >= 0x1C || PU(i, 0x937D) == 0) {
             continue;
@@ -153,8 +156,8 @@ int Battle::ReadyMember() {
     const double adjust = static_cast<float>(kSpeedAdjust[pc_alive_n_ + mon_alive_n_] + 0x28);
     for (std::size_t n = 0; n < pc_.size(); ++n) {
         const int i = static_cast<int>(n);
-        SetPI(i, 0x9344, Bar(PU(i, 0x936B), PU(i, 0x936D)));
-        SetPI(i, 0x9348, Bar(PU(i, 0x936F), PU(i, 0x9371)));
+        SetPI(i, 0x9344, BarLength(PU(i, 0x936B), PU(i, 0x936D)));
+        SetPI(i, 0x9348, BarLength(PU(i, 0x936F), PU(i, 0x9371)));
         const int st = P(i)[0x93E3];
         if (st == 2 || st == 5 || st == 0) {
             continue;
@@ -566,11 +569,6 @@ void Battle::MonsterHitsMember() {
     }
 }
 
-// 0x0005C006: 몬스터 마법 (효과 함수표 0x00071DF4) — 마법과 함께 옮긴다
-void Battle::MonsterMagic() {
-    SDL_Log("battle: monster magic %d is not implemented yet", monster_spell_);
-}
-
 // ---------------------------------------------------------------------------
 // 동료
 
@@ -610,11 +608,11 @@ void Battle::CommandLoop() {
         } else if (key == 0x48) {
             done = Attack();
         } else if (key == 0x4B) {
-            done = Unimplemented("magic command");
+            done = Items();
         } else if (key == 0x4D) {
-            done = Unimplemented("item command");
+            done = Magic();
         } else if (key == 0x50) {
-            done = Unimplemented("orb/defend command");
+            done = Guard();
         }
         if (done) {
             return;
