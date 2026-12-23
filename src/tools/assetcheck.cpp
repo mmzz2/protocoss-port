@@ -1,0 +1,281 @@
+// 엔진 검증 도구 (데스크톱 전용). tools/verify_engine.py 가 부른다.
+//
+//   protocoss-assetcheck crc <원본 폴더>
+//       그림, VIS 프레임, 한글 글리프를 디코딩해 CRC32 를 한 줄씩 낸다. Python 디코더와 대조한다.
+//   protocoss-assetcheck selftest
+//       데이터 없이 도는 검사 (메뉴 키 반복, 지연 시간)
+//   protocoss-assetcheck title-input <원본 폴더>
+//       타이틀에 키 입력을 넣어 메뉴 선택이 되는지 확인한다.
+//   protocoss-assetcheck title <원본 폴더> <출력.ppm> [귀선 수]
+//       타이틀 장면을 창 없이 돌려, 지정한 귀선 수가 지난 뒤의 화면을 PPM 으로 쓴다.
+//
+// 출력은 원본에서 나온 것이므로 work/ 아래에 둔다.
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+
+#include <array>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#include "core/audio/mixer.h"
+#include "core/formats/font.h"
+#include "core/formats/image_bank.h"
+#include "core/formats/vis.h"
+#include "core/fs/game_data.h"
+#include "core/input/keyboard.h"
+#include "core/system/retrace_clock.h"
+#include "core/video/vga.h"
+#include "game/engine.h"
+#include "game/menu_key.h"
+#include "game/scenes/title.h"
+
+namespace {
+
+using namespace protocoss;
+
+std::uint32_t Crc32(const std::uint8_t* data, std::size_t n, std::uint32_t crc = 0) {
+    crc = ~crc;
+    for (std::size_t i = 0; i < n; ++i) {
+        crc ^= data[i];
+        for (int k = 0; k < 8; ++k) {
+            crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+        }
+    }
+    return ~crc;
+}
+
+// 그림 CRC: u16 폭, u16 높이, 픽셀(투명은 0), 칠함 표시(0/1)
+std::uint32_t BitmapCrc(const formats::Bitmap& b) {
+    std::vector<std::uint8_t> buf = {static_cast<std::uint8_t>(b.width & 0xFF), static_cast<std::uint8_t>(b.width >> 8),
+                                     static_cast<std::uint8_t>(b.height & 0xFF), static_cast<std::uint8_t>(b.height >> 8)};
+    buf.insert(buf.end(), b.pixels.begin(), b.pixels.end());
+    buf.insert(buf.end(), b.opaque.begin(), b.opaque.end());
+    return Crc32(buf.data(), buf.size());
+}
+
+void CheckBank(const fs::GameData& data, const char* path, const char* kind, bool headered) {
+    auto file = data.Read(path);
+    if (!file) {
+        std::printf("MISSING %s\n", path);
+        return;
+    }
+    std::optional<formats::ImageBank> bank;
+    const std::string k = kind;
+    if (k == "counted") {
+        bank = formats::ImageBank::FromCounted(std::move(*file));
+    } else if (k == "set") {
+        bank = formats::ImageBank::FromSet(std::move(*file));
+    } else {
+        bank = formats::ImageBank::FromSingle(std::move(*file));
+    }
+    if (!bank) {
+        std::printf("BROKEN %s\n", path);
+        return;
+    }
+    for (std::size_t i = 0; i < bank->Count(); ++i) {
+        if (bank->ItemSize(i) == 0) {
+            continue;
+        }
+        auto bmp = formats::DecodePlanar(bank->Item(i), bank->ItemSize(i), headered);
+        if (bmp) {
+            std::printf("IMG %s %zu %08x\n", path, i, BitmapCrc(*bmp));
+        } else {
+            std::printf("IMG %s %zu FAIL\n", path, i);
+        }
+    }
+}
+
+int CommandCrc(const fs::GameData& data) {
+    struct Bank { const char* path; const char* kind; bool headered; };
+    static constexpr Bank kBanks[] = {
+        {"GRP/COMMON.IMG", "counted", false}, {"GRP/IMENU.IMG", "counted", false},
+        {"GRP/STATMENU.IMG", "counted", false}, {"GRP/SLEEP.IMG", "counted", false},
+        {"GRP/PRESS.IMG", "set", false}, {"GRP/TIMETL.IMG", "single", true},
+        {"GRP/MONSTER.SPR", "counted", true}, {"GRP/EFFECT.SPR", "counted", true},
+        {"GRP/BAT-MENU.SPR", "counted", true}, {"GRP/SMALL.SPR", "counted", true},
+        {"GRP/EXTRA.SPR", "set", false},
+    };
+    for (const Bank& b : kBanks) {
+        CheckBank(data, b.path, b.kind, b.headered);
+    }
+
+    static const char* kVis[] = {"GRP/OPEN.VIS", "GRP/PRO2.VIS", "GRP/PRO6.VIS", "GRP/38.VIS",
+                                 "GRP/64A.VIS", "GRP/MEDIL05.VIS", "GRP/SSTAR5.VIS", "GRP/#2.VIS"};
+    for (const char* path : kVis) {
+        auto file = data.Read(path);
+        auto vis = file ? formats::Vis::Parse(std::move(*file)) : std::nullopt;
+        if (!vis) {
+            std::printf("VIS %s FAIL\n", path);
+            continue;
+        }
+        std::vector<std::uint8_t> screen(formats::Vis::kScreenBytes, 0);
+        std::uint32_t crc = 0;
+        int frames = 0;
+        while (vis->NextFrame(screen.data())) {
+            crc = Crc32(screen.data(), screen.size(), crc);
+            ++frames;
+        }
+        std::printf("VIS %s %d %08x%s\n", path, frames, crc, vis->Truncated() ? " truncated" : "");
+    }
+
+    auto hangul = data.Read("HANGUL.FNT");
+    auto english = data.Read("ENGLISH.FNT");
+    auto font = (hangul && english) ? formats::Font::Load(std::move(*hangul), std::move(*english)) : std::nullopt;
+    if (font) {
+        std::uint32_t crc = 0;
+        for (int hi = 0x88; hi <= 0xD3; ++hi) {
+            for (int lo = 0x41; lo <= 0xFE; ++lo) {
+                if (lo > 0x7E && lo < 0x81) {
+                    continue;
+                }
+                const auto g = font->Hangul(static_cast<std::uint8_t>(hi), static_cast<std::uint8_t>(lo));
+                crc = Crc32(g.data(), g.size(), crc);
+            }
+        }
+        std::printf("FONT hangul %08x\n", crc);
+    } else {
+        std::printf("FONT hangul FAIL\n");
+    }
+    return 0;
+}
+
+struct StopCapture {};
+
+int CommandTitle(const fs::GameData& data, const char* out_path, int retraces) {
+    video::Vga vga;
+    input::Keyboard keyboard;
+    audio::Mixer mixer;  // 열지 않는다 (소리 없음)
+    system::RetraceClock clock;
+    clock.SetAutoAdvance(true);
+    std::vector<std::uint8_t> screen(video::kVisibleWidth * video::kVisibleHeight);
+    std::array<std::uint8_t, 768> dac{};
+    clock.SetPresenter([&] {
+        vga.CaptureVisible(screen.data());
+        dac = vga.Dac();
+        if (clock.Retraces() >= static_cast<std::uint64_t>(retraces)) {
+            throw StopCapture{};
+        }
+    });
+    game::Engine engine(data, vga, keyboard, mixer, clock);
+    try {
+        engine.Init();
+        game::RunTitle(engine);
+    } catch (const StopCapture&) {
+    }
+    std::string ppm = "P6\n" + std::to_string(video::kVisibleWidth) + " " + std::to_string(video::kVisibleHeight) + "\n255\n";
+    for (std::uint8_t c : screen) {
+        for (int k = 0; k < 3; ++k) {
+            const std::uint8_t v = dac[c * 3 + k];
+            ppm += static_cast<char>((v << 2) | (v >> 4));
+        }
+    }
+    if (!SDL_SaveFile(out_path, ppm.data(), ppm.size())) {
+        std::fprintf(stderr, "cannot write %s: %s\n", out_path, SDL_GetError());
+        return 1;
+    }
+    std::printf("TITLE %s after %d retraces\n", out_path, retraces);
+    return 0;
+}
+
+// 데이터 없이 도는 검사: 메뉴 키 반복 규칙 (0x000148B4)
+int CommandSelfTest() {
+    int failures = 0;
+    auto expect = [&](bool ok, const char* what) {
+        if (!ok) {
+            std::printf("FAIL %s\n", what);
+            ++failures;
+        }
+    };
+    input::Keyboard kb;
+    game::MenuKey keys;
+    kb.Press(input::scan::kUp);
+    std::vector<int> hits;
+    for (int poll = 1; poll <= 40; ++poll) {
+        if (keys.Poll(kb) == 0x48) {
+            hits.push_back(poll);
+        }
+    }
+    // 처음 한 번, 14번 더 기다린 뒤, 그다음은 9번마다
+    expect(hits == std::vector<int>({1, 15, 24, 33}), "held key repeat timing");
+    kb.Release(input::scan::kUp);
+    expect(keys.Poll(kb) == 0, "release stops repeat");
+    kb.Press(input::scan::kSpace);
+    kb.Release(input::scan::kSpace);  // 떼어도 남는다 (게임이 읽고 지운다)
+    expect(keys.Poll(kb) == 0x39, "space latch survives release");
+    expect(keys.Poll(kb) == 0, "space latch cleared after read");
+    kb.Press(input::scan::kEnter);
+    kb.Press(input::scan::kEsc);
+    expect(keys.Poll(kb) == 1, "cancel overrides enter");
+
+    system::RetraceClock clock;
+    clock.SetAutoAdvance(true);
+    clock.DelayTicks(2);
+    const auto r = clock.Retraces();
+    expect(r >= 4 && r <= 8, "two BIOS ticks take 4..8 retraces");
+
+    std::printf(failures ? "SELFTEST FAILED (%d)\n" : "SELFTEST OK\n", failures);
+    return failures ? 1 : 0;
+}
+
+// 타이틀에서 아래 키를 누른 뒤 스페이스를 누르면 CONTINUE 가 골라지는가
+int CommandTitleInput(const fs::GameData& data) {
+    video::Vga vga;
+    input::Keyboard keyboard;
+    audio::Mixer mixer;
+    system::RetraceClock clock;
+    clock.SetAutoAdvance(true);
+    clock.SetPresenter([&] {
+        const auto r = clock.Retraces();
+        if (r == 200) {
+            keyboard.Press(input::scan::kDown);
+        } else if (r == 230) {
+            keyboard.Release(input::scan::kDown);
+        } else if (r == 400) {
+            keyboard.Press(input::scan::kSpace);
+        } else if (r > 5000) {
+            throw StopCapture{};
+        }
+    });
+    game::Engine engine(data, vga, keyboard, mixer, clock);
+    try {
+        engine.Init();
+        const auto choice = game::RunTitle(engine);
+        const bool ok = choice == game::TitleChoice::kContinue;
+        std::printf("TITLE-INPUT %s (after %llu retraces)\n", ok ? "OK" : "FAIL wrong choice",
+                    static_cast<unsigned long long>(clock.Retraces()));
+        return ok ? 0 : 1;
+    } catch (const StopCapture&) {
+        std::printf("TITLE-INPUT FAIL no choice made\n");
+        return 1;
+    }
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc >= 2 && std::string(argv[1]) == "selftest") {
+        return CommandSelfTest();
+    }
+    if (argc < 3) {
+        std::fprintf(stderr, "usage: %s selftest | crc <game> | title <game> <out.ppm> [retraces] | title-input <game>\n", argv[0]);
+        return 2;
+    }
+    std::string root = argv[2];
+    if (!root.empty() && root.back() != '/' && root.back() != '\\') {
+        root += '/';
+    }
+    fs::GameData data({fs::DataSource::kDirectory, root});
+    const std::string cmd = argv[1];
+    if (cmd == "crc") {
+        return CommandCrc(data);
+    }
+    if (cmd == "title-input") {
+        return CommandTitleInput(data);
+    }
+    if (cmd == "title" && argc >= 4) {
+        return CommandTitle(data, argv[3], argc >= 5 ? std::atoi(argv[4]) : 300);
+    }
+    std::fprintf(stderr, "unknown command\n");
+    return 2;
+}

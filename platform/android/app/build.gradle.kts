@@ -97,6 +97,12 @@ abstract class SyncGameData : DefaultTask() {
                 into("DATA")
             }
         }
+        // 엔진이 에셋을 대소문자 무시로 찾을 수 있게 파일 목록을 남긴다 (src/core/fs/game_data.cpp).
+        val root = outputDir.get().asFile.resolve("game")
+        val index = root.walkTopDown().filter { it.isFile }
+            .map { it.relativeTo(root).invariantSeparatorsPath }
+            .sorted().joinToString("\n")
+        root.resolve("protocoss-index.txt").writeText(index + "\n")
     }
 }
 

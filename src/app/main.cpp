@@ -1,12 +1,27 @@
-// 앱 진입점. SDL3 콜백 방식을 써서 데스크톱과 Android가 같은 흐름으로 돈다.
+// 앱 진입점. SDL3 콜백 방식이라 데스크톱과 Android가 같은 흐름으로 돈다.
 //
-// 0단계: 창(또는 전체 화면)을 열고 320x200 화면을 4:3 비율로 레터박스해 그린다. 아직 게임 로직은 없다.
+// 메인 스레드: SDL 이벤트, 가상 귀선 시계(약 70Hz), 화면 그리기
+// 게임 스레드: 원본과 같은 흐름의 게임 로직 (game::GameMain). 귀선을 기다릴 때 화면을 내보낸다.
 #define SDL_MAIN_USE_CALLBACKS 1
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include <atomic>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+
+#include "core/audio/mixer.h"
 #include "core/fs/data_locator.h"
+#include "core/fs/game_data.h"
 #include "core/gfx/framebuffer.h"
+#include "core/input/keyboard.h"
+#include "core/input/sdl_keymap.h"
+#include "core/system/retrace_clock.h"
+#include "core/video/vga.h"
+#include "game/engine.h"
+#include "game/game_main.h"
 
 namespace {
 
@@ -16,33 +31,64 @@ using protocoss::gfx::kScreenWidth;
 // 원본 DOS 화면은 320x200을 4:3 모니터에 늘려 보여 줬다 (픽셀 비율 1:1.2).
 constexpr int kLogicalWidth = 320;
 constexpr int kLogicalHeight = 240;
-
-// 로직 갱신 주기. 원본 타이머 주기를 확인하기 전까지 쓰는 임시 값이다 (docs/01-game-analysis.md 6절).
-constexpr double kTickHz = 70.0;
-constexpr int kMaxTicksPerFrame = 8;
+// 한 번에 따라잡는 귀선 수 상한 (창을 끌거나 멈췄다 돌아왔을 때 몰아서 돌지 않게)
+constexpr double kMaxCatchUpRetraces = 8.0;
 
 struct App {
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     SDL_Texture* screen = nullptr;
-    protocoss::gfx::Framebuffer framebuffer;
-    protocoss::gfx::Palette palette;
-    protocoss::fs::DataLocation data;
+
+    std::unique_ptr<protocoss::fs::GameData> data;
+    protocoss::video::Vga vga;
+    protocoss::input::Keyboard keyboard;
+    protocoss::audio::Mixer mixer;
+    protocoss::system::RetraceClock clock;
+    std::unique_ptr<protocoss::game::Engine> engine;
+    std::thread game_thread;
+    std::atomic<bool> game_finished{false};
+    std::string game_error;
+
+    // 게임 스레드가 내보낸 화면
+    std::mutex front_mutex;
+    protocoss::gfx::Framebuffer front;
+    std::array<std::uint8_t, 768> front_dac{};
+
     Uint64 last_counter = 0;
-    double tick_accumulator = 0.0;
+    double retrace_accumulator = 0.0;
     bool paused = false;
 };
 
-void Tick(App& app) {
-    // 1단계부터 게임 상태 갱신이 들어간다.
-    app.framebuffer.Clear(0);
+void Present(App& app) {
+    std::lock_guard<std::mutex> lock(app.front_mutex);
+    app.vga.CaptureVisible(app.front.Pixels());
+    app.front_dac = app.vga.Dac();
+}
+
+void StartGame(App& app) {
+    app.engine = std::make_unique<protocoss::game::Engine>(*app.data, app.vga, app.keyboard, app.mixer, app.clock);
+    app.clock.SetPresenter([&app] { Present(app); });
+    app.game_thread = std::thread([&app] {
+        try {
+            protocoss::game::GameMain(*app.engine);
+        } catch (const protocoss::system::QuitRequested&) {
+            // 정상 종료
+        } catch (const std::exception& e) {
+            app.game_error = e.what();
+            SDL_Log("game: %s", e.what());
+        }
+        app.game_finished = true;
+    });
 }
 
 void Render(App& app) {
     void* pixels = nullptr;
     int pitch = 0;
     if (SDL_LockTexture(app.screen, nullptr, &pixels, &pitch)) {
-        app.framebuffer.ConvertToXrgb8888(app.palette, pixels, pitch);
+        std::lock_guard<std::mutex> lock(app.front_mutex);
+        protocoss::gfx::Palette palette;
+        palette.LoadVga6(app.front_dac.data());
+        app.front.ConvertToXrgb8888(palette, pixels, pitch);
         SDL_UnlockTexture(app.screen);
     }
     SDL_SetRenderDrawColor(app.renderer, 0, 0, 0, 255);
@@ -53,7 +99,14 @@ void Render(App& app) {
 
 void ResetClock(App& app) {
     app.last_counter = SDL_GetPerformanceCounter();
-    app.tick_accumulator = 0.0;
+    app.retrace_accumulator = 0.0;
+}
+
+void SetPaused(App& app, bool paused) {
+    app.paused = paused;
+    app.mixer.SetPaused(paused);
+    app.keyboard.ReleaseAll();
+    ResetClock(app);
 }
 
 }  // namespace
@@ -73,9 +126,9 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
     auto* app = new App;
     *appstate = app;
 
-    app->data = protocoss::fs::LocateGameData(argc, argv);
-    SDL_Log("data: source=%s root=%s", protocoss::fs::ToString(app->data.source),
-            app->data.root.c_str());
+    const auto location = protocoss::fs::LocateGameData(argc, argv);
+    SDL_Log("data: source=%s root=%s", protocoss::fs::ToString(location.source), location.root.c_str());
+    app->data = std::make_unique<protocoss::fs::GameData>(location);
 
 #if defined(SDL_PLATFORM_ANDROID)
     const SDL_WindowFlags window_flags = SDL_WINDOW_FULLSCREEN;
@@ -94,15 +147,21 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
     SDL_SetRenderVSync(app->renderer, 1);
     SDL_SetRenderLogicalPresentation(app->renderer, kLogicalWidth, kLogicalHeight,
                                      SDL_LOGICAL_PRESENTATION_LETTERBOX);
-
-    app->screen = SDL_CreateTexture(app->renderer, SDL_PIXELFORMAT_XRGB8888,
-                                    SDL_TEXTUREACCESS_STREAMING, kScreenWidth, kScreenHeight);
+    app->screen = SDL_CreateTexture(app->renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING,
+                                    kScreenWidth, kScreenHeight);
     if (!app->screen) {
         SDL_Log("SDL_CreateTexture failed: %s", SDL_GetError());
         return SDL_APP_FAILURE;
     }
     SDL_SetTextureScaleMode(app->screen, SDL_SCALEMODE_NEAREST);
 
+    app->mixer.Open();
+    if (app->data->Valid()) {
+        StartGame(*app);
+    } else {
+        // 공개판의 데이터 가져오기 화면은 9단계에서 만든다. 그때까지는 검은 화면.
+        SDL_Log("data: original game data not found; see docs/BUILD.md");
+    }
     ResetClock(*app);
     return SDL_APP_CONTINUE;
 }
@@ -114,12 +173,26 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
         case SDL_EVENT_TERMINATING:
             return SDL_APP_SUCCESS;
         case SDL_EVENT_WILL_ENTER_BACKGROUND:
-            app.paused = true;
+            SetPaused(app, true);
             break;
         case SDL_EVENT_DID_ENTER_FOREGROUND:
-            app.paused = false;
-            ResetClock(app);
+            SetPaused(app, false);
             break;
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+            app.keyboard.ReleaseAll();
+            break;
+        case SDL_EVENT_KEY_DOWN:
+        case SDL_EVENT_KEY_UP: {
+            const std::uint8_t code = protocoss::input::ToDosScancode(event->key.scancode);
+            if (code != 0) {
+                if (event->type == SDL_EVENT_KEY_DOWN) {
+                    app.keyboard.Press(code);
+                } else {
+                    app.keyboard.Release(code);
+                }
+            }
+            break;
+        }
         default:
             break;
     }
@@ -128,26 +201,26 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
 
 SDL_AppResult SDL_AppIterate(void* appstate) {
     auto& app = *static_cast<App*>(appstate);
+    if (app.game_finished && !app.game_error.empty()) {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Protocoss", app.game_error.c_str(), app.window);
+        return SDL_APP_FAILURE;
+    }
     if (app.paused) {
         SDL_Delay(50);
         return SDL_APP_CONTINUE;
     }
 
     const Uint64 now = SDL_GetPerformanceCounter();
-    app.tick_accumulator += static_cast<double>(now - app.last_counter) /
-                            static_cast<double>(SDL_GetPerformanceFrequency());
+    app.retrace_accumulator += static_cast<double>(now - app.last_counter) /
+                               static_cast<double>(SDL_GetPerformanceFrequency()) *
+                               protocoss::system::kVgaRefreshHz;
     app.last_counter = now;
-
-    const double tick_seconds = 1.0 / kTickHz;
-    int ticks = 0;
-    while (app.tick_accumulator >= tick_seconds && ticks < kMaxTicksPerFrame) {
-        Tick(app);
-        app.tick_accumulator -= tick_seconds;
-        ++ticks;
+    if (app.retrace_accumulator > kMaxCatchUpRetraces) {
+        app.retrace_accumulator = kMaxCatchUpRetraces;
     }
-    if (ticks == kMaxTicksPerFrame) {
-        app.tick_accumulator = 0.0;  // 너무 밀렸으면 따라잡지 않고 버린다.
-    }
+    const auto retraces = static_cast<std::uint64_t>(app.retrace_accumulator);
+    app.retrace_accumulator -= static_cast<double>(retraces);
+    app.clock.Advance(retraces);
 
     Render(app);
     return SDL_APP_CONTINUE;
@@ -158,6 +231,11 @@ void SDL_AppQuit(void* appstate, SDL_AppResult /*result*/) {
     if (!app) {
         return;
     }
+    app->clock.RequestQuit();
+    if (app->game_thread.joinable()) {
+        app->game_thread.join();
+    }
+    app->mixer.Close();
     SDL_DestroyTexture(app->screen);
     SDL_DestroyRenderer(app->renderer);
     SDL_DestroyWindow(app->window);

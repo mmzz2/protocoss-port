@@ -3,6 +3,7 @@
 // 인자: <출력 파일> <대상 목록 파일 (한 줄에 하나, UTF-8)>
 //   0x<주소>      그 주소를 포함하는 함수
 //   ref:0x<주소>  그 주소(데이터)를 참조하는 함수
+//   callers:0x<주소>  그 함수를 부르는 함수
 //   그 밖          그 문자열(ASCII)을 참조하는 함수
 // 결과는 원본 코드에서 나온 것이므로 work/ 아래에만 둔다.
 //@category Protocoss
@@ -41,7 +42,14 @@ public class ProtocossDecompile extends GhidraScript {
             if (target.isEmpty()) {
                 continue;
             }
-            if (target.startsWith("ref:0x")) {
+            if (target.startsWith("callers:0x")) {
+                Function callee = getFunctionContaining(toAddr(Long.parseLong(target.substring(10), 16)));
+                if (callee != null) {
+                    for (Function f : callee.getCallingFunctions(monitor)) {
+                        functions.putIfAbsent(f, target);
+                    }
+                }
+            } else if (target.startsWith("ref:0x")) {
                 long value = Long.parseLong(target.substring(6), 16);
                 for (Function f : functionsReferencingAddress(value)) {
                     functions.putIfAbsent(f, target);

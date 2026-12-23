@@ -1,7 +1,20 @@
-# 플랫폼 독립 엔진 코어
+# 플랫폼 독립 엔진 코어와 원본 동작 재현 (게임 스레드)
 add_library(protocoss_core STATIC
-    core/gfx/framebuffer.cpp
+    core/audio/mixer.cpp
+    core/formats/font.cpp
+    core/formats/image_bank.cpp
+    core/formats/vis.cpp
     core/fs/data_locator.cpp
+    core/fs/game_data.cpp
+    core/gfx/framebuffer.cpp
+    core/input/keyboard.cpp
+    core/input/sdl_keymap.cpp
+    core/system/retrace_clock.cpp
+    core/video/vga.cpp
+    game/engine.cpp
+    game/game_main.cpp
+    game/menu_key.cpp
+    game/scenes/title.cpp
 )
 target_include_directories(protocoss_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(protocoss_core PUBLIC SDL3::SDL3)
@@ -16,6 +29,9 @@ else()
     target_compile_options(protocoss_core PUBLIC -Wall -Wextra)
 endif()
 
+find_package(Threads REQUIRED)
+target_link_libraries(protocoss_core PUBLIC Threads::Threads)
+
 set(PROTOCOSS_APP_SOURCES app/main.cpp)
 
 if(ANDROID)
@@ -29,4 +45,12 @@ else()
     add_custom_command(TARGET protocoss POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:protocoss>)
+
+    # 검증 도구 (tools/verify_engine.py)
+    add_executable(protocoss-assetcheck tools/assetcheck.cpp)
+    target_link_libraries(protocoss-assetcheck PRIVATE protocoss_core)
+    target_compile_definitions(protocoss-assetcheck PRIVATE SDL_MAIN_HANDLED)
+    add_custom_command(TARGET protocoss-assetcheck POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:protocoss-assetcheck>)
 endif()
