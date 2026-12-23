@@ -308,6 +308,13 @@ void Engine::DrawTextWrapped(int x, int y, int limit, const std::string& johab, 
     }
 }
 
+const std::uint8_t* Engine::Portrait(int index) const {
+    if (!common_ || index < 0 || static_cast<std::size_t>(index) >= common_->Count()) {
+        throw EngineError("portrait out of range: " + std::to_string(index));
+    }
+    return common_->Item(static_cast<std::size_t>(index));
+}
+
 void Engine::DrawPortrait(int x, int y, int index, std::uint32_t page) {
     if (common_ && index >= 0 && static_cast<std::size_t>(index) < common_->Count()) {
         video::DrawPlanarSprite(vga_, x, y, common_->Item(static_cast<std::size_t>(index)), page);

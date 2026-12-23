@@ -13,6 +13,9 @@ add_library(protocoss_core STATIC
     core/input/sdl_keymap.cpp
     core/system/retrace_clock.cpp
     core/video/vga.cpp
+    game/battle.cpp
+    game/battle_draw.cpp
+    game/battle_turn.cpp
     game/engine.cpp
     game/field.cpp
     game/field_autoanim.cpp
@@ -30,6 +33,7 @@ add_library(protocoss_core STATIC
     game/menu_party.cpp
     game/save_store.cpp
     game/scenes/title.cpp
+    game/screen_warp.cpp
     game/script_vm.cpp
 )
 target_include_directories(protocoss_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

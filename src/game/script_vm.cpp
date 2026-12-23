@@ -20,7 +20,6 @@ struct PendingOp {
     const char* form;
 };
 constexpr PendingOp kPending[] = {
-    {0x06, "op06", "ww"},
     {0x07, "run_external", ""},
     {0x1A, "play_vis", "swww"},
     {0x1B, "panorama", ""},
@@ -273,6 +272,14 @@ bool ScriptVm::Step() {
         case 0x0A:
             field_.Door(Word());
             return true;
+        case 0x06: {  // 전투 (0x000122B0): 몬스터 무리 번호, 0 이면 필드로 돌아가 다시 그린다
+            const std::uint16_t group = Word();
+            const std::uint16_t flag = Word();
+            if (shops_.battle) {
+                shops_.battle(group, flag);
+            }
+            return true;
+        }
         case 0x10: {  // 아이템·무기 상점 (0x00029A1C)
             const std::uint16_t number = Word();
             const std::uint16_t kind = Word();

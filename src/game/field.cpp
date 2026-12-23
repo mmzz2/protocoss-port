@@ -125,7 +125,29 @@ void Field::LoadMap(int map) {
     e_.SelectShade(4);
     SetupPaletteCycles();
     animated_.clear();
-    // 아직 없음: 무작위 전투 맵(BAT, 0x0001E100), 지역 효과음
+    // 무작위 전투 칸 (0x0001E1BC 끝, 0x0001E100). 같은 맵이면 다시 읽지 않으므로 싸운 칸은 비어 있다.
+    // 변수 3번에 읽은 맵 번호를 두고, 저장할 때 0xFFFF 로 지운다.
+    if (map_->header.size() <= 0x24 || map_->header[0x24] == 0) {
+        if (state_) {
+            state_->Var(3) = 0xFFFF;
+        }
+        encounter_walk_ = 0;
+        encounter_on_ = false;
+        encounter_grid_.clear();
+    } else if (!state_ || state_->Var(3) != map) {
+        if (state_) {
+            state_->Var(3) = static_cast<std::uint16_t>(map);
+        }
+        encounter_on_ = true;
+        char path[32];
+        std::snprintf(path, sizeof(path), ".\\MAP\\BAT%1d%02d.MAP", area_, map);
+        const auto grid = e_.ReadOrThrow(path);
+        encounter_grid_.resize(grid.size() / 2);
+        for (std::size_t i = 0; i < encounter_grid_.size(); ++i) {
+            encounter_grid_[i] = static_cast<std::int16_t>(grid[i * 2] | (grid[i * 2 + 1] << 8));
+        }
+    }
+    // 아직 없음: 지역 효과음
 }
 
 formats::ImageBank Field::LoadPeopleSet(int index) {
@@ -194,6 +216,9 @@ void Field::SetupPaletteCycles() {
 void Field::OnTimerTick() {
     blink_ = !blink_;
     ++timer_;
+    if (encounter_steps > 0 && encounter_walk_ == 1) {
+        --encounter_steps;  // 0x0002BE7A
+    }
     if ((timer_ & 3) == 0) {
         tick_tiles_ = true;
         tick_walk_ = true;
@@ -367,6 +392,51 @@ void Field::Enter(const FieldEntry& entry) {
         ShowLocationName(state_->LocationNameRaw());
     }
     active_ = true;
+    encounter_steps = encounter_base;  // 0x0001F339
+}
+
+void Field::BeforeBattle() {
+    active_ = false;  // 0x0007FD4C
+    SDL_Log("field: music stops for battle (FM music is not implemented yet)");
+}
+
+void Field::AfterBattle(int flag) {
+    if (flag == 0) {
+        FieldEntry entry;
+        entry.map = map_index_;
+        entry.scroll_x = scroll_x_;
+        entry.scroll_y = scroll_y_;
+        entry.player_x = player_x_;
+        entry.player_y = player_y_;
+        entry.frame = frame_ & ~3;  // 걷기 프레임을 방향의 첫 프레임으로
+        entry.layer = layer_;
+        entry.music = music_;
+        LoadMap(entry.map);           // 0x0001E1BC
+        LoadPeopleSprites();          // 0x000235E4
+        PlacePlayer(entry);           // 0x00023224
+        DrawScreen(entry.scroll_x, entry.scroll_y);  // 0x0001E014
+        SDL_Log("field: music S%04d.MFA (FM music is not implemented yet)", music_);
+        for (int i = 0; i < 0x20; ++i) {
+            UpdatePeople();
+            DrawSprites();
+            e_.Flip();
+            RestoreSprites();
+            if (!e_.faded_in) {
+                e_.SetDacFraction(i, 0x20);
+            }
+        }
+        e_.faded_in = true;
+        active_ = true;
+    } else {
+        active_ = false;
+        if (state_) {
+            state_->Var(4) = 0;  // 0x0007E2A8
+        }
+    }
+    if (encounter_ward != 0 && --encounter_ward == 0) {
+        SDL_Log("field: encounter ward wore off (0x00012114 is not implemented yet)");
+    }
+    encounter_steps = encounter_base;  // 0x0007E042 = 0x00071570
 }
 
 void Field::MoveTo(const FieldEntry& entry) {
