@@ -606,6 +606,14 @@ void Battle::CommandLoop() {
     OpenCommand();
     menu_mode_ = 1;
     SceneCommand();
+    if (forced_party_spell_ >= 0) {  // 검사용: 첫 명령 차례에 정한 마법을 쓴다
+        chosen_spell_ = forced_party_spell_;
+        forced_party_spell_ = -1;
+        if (CastChosen(true)) {
+            return;
+        }
+        SceneCommand();
+    }
     int key = Key();
     while (true) {
         DrawGauges();

@@ -41,6 +41,8 @@ public:
     void Tick();
     // 검증용: 몬스터가 언제나 이 마법을 쓴다 (-1 이면 원본대로)
     void ForceMonsterSpell(int spell) { forced_spell_ = spell; }
+    // 검사용: 첫 동료 명령 차례에 이 마법을 쓴다 (대상 고르기는 그대로)
+    void ForcePartySpell(int spell) { forced_party_spell_ = spell; }
 
 private:
     // ---- 기록 ----
@@ -223,6 +225,7 @@ private:
     bool SpellList(bool orb);    // 0x00054BB7 / 0x0005441B
     bool OrbMagic();
     bool LearnedMagic();
+    bool CastChosen(bool orb);
     void CastOnSelf();           // 0x00053977
     bool CastOnAllAllies();      // 0x000539C4
     void CastNoTarget();         // 0x00053353
@@ -258,6 +261,30 @@ private:
     int MemberMagicDamage(int m);            // 0x00040688
     int MemberMagicDamageAll(int m);         // 0x00040843
     void RunTicks(int set, const std::function<void()>& draw);
+    int MonResist(int m, int add);  // 0x000409F0
+    void ShowDraw();
+    void KillOrRevive(int m);
+    void PSpellPoison();
+    void PSpellDeath();
+    void PSpellPneuma();
+    void PSpellBios();
+    void PSpellBiosAll();
+    void PSpellRevive();
+    void PSpellCureSilence();
+    int MX(int m) { return S16(M(m) + 0x24); }
+    int MY(int m) { return S16(M(m) + 0x26); }
+    const std::uint8_t* MSpr(int m) { return mon_[static_cast<std::size_t>(m)].sprite; }
+    void MonNumberAt(int m, int& x, int& y);
+    void BlinkMonster(int t, int last, const std::function<void(int)>& draw_target, bool by_index = false);
+    void DrawMonsterSolid(int m, std::uint8_t color);
+    void DrawMonsterShaded(int m);
+    void DrawMonsterPlain(int m);
+    void PSpellFlare();
+    void PSpellFlareAll();
+    void PSpellBlizzard();
+    void PSpellBlizzardAll();
+    void PSpellAirBolt();
+    void PSpellAirBoltAll();
     void MSpellAnelaiker();  // 0x00040262
     void MSpellBlackHole();  // 0x0003FD8B
     void MSpellFireClaw();  // 0x0003F934
@@ -416,6 +443,7 @@ private:
     std::array<int, 4> saved_clip_{};            // 0x00080C48
     int monster_spell_ = 0xFF;   // 0x00080D40
     int forced_spell_ = -1;
+    int forced_party_spell_ = -1;
     GridList items_, orb_list_, learned_list_;
     std::array<std::uint8_t, 0x27> item_list_{};      // 0x00080CF8
     std::array<std::uint8_t, 8> orb_spells_{};        // 0x00080C78

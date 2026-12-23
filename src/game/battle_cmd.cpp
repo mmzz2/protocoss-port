@@ -966,24 +966,7 @@ bool Battle::SpellList(bool orb) {
             } else {
                 Sfx(0);
                 chosen_spell_ = spell;
-                const std::uint8_t* rec = e_.MagicRecord(spell);
-                bool done = true;
-                switch (rec ? rec[0x1B] : 0) {
-                    case 0: CastOnSelf(); break;
-                    case 1: done = CastOnEnemy(); break;
-                    case 2: done = CastOnAllEnemies(); break;
-                    case 3: done = CastOnAlly(); break;
-                    case 4: done = CastOnAllAllies(); break;
-                    case 5:
-                        if (orb) {
-                            CastNoTarget();
-                        } else {
-                            done = false;  // 배운 마법 목록에는 5 가 없다
-                        }
-                        break;
-                    default: break;
-                }
-                if (done) {
+                if (CastChosen(orb)) {
                     open = false;
                 } else {
                     menu_mode_ = 5;
@@ -1033,6 +1016,25 @@ bool Battle::SpellList(bool orb) {
         SetP16(i, 0x938B, PU(i, 0x938B) + cost);
     }
     return true;
+}
+
+// 고른 마법(chosen_spell_)을 대상 종류(+0x1B)에 맞게 쓴다. 대상 고르기를 물리면 false.
+bool Battle::CastChosen(bool orb) {
+    const std::uint8_t* rec = e_.MagicRecord(chosen_spell_);
+    switch (rec ? rec[0x1B] : 0) {
+        case 0: CastOnSelf(); return true;
+        case 1: return CastOnEnemy();
+        case 2: return CastOnAllEnemies();
+        case 3: return CastOnAlly();
+        case 4: return CastOnAllAllies();
+        case 5:
+            if (orb) {
+                CastNoTarget();
+                return true;
+            }
+            return false;  // 배운 마법 목록에는 5 가 없다
+        default: return true;
+    }
 }
 
 bool Battle::OrbMagic() { return SpellList(true); }
