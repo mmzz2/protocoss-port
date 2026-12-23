@@ -39,6 +39,8 @@ public:
     void Run(int group, int flag);
     // 0x0006155D: 필드 타이머 틱마다 (전투 중일 때만 센다)
     void Tick();
+    // 검증용: 몬스터가 언제나 이 마법을 쓴다 (-1 이면 원본대로)
+    void ForceMonsterSpell(int spell) { forced_spell_ = spell; }
 
 private:
     // ---- 기록 ----
@@ -255,6 +257,45 @@ private:
     int MemberMagicDamage(int m);            // 0x00040688
     int MemberMagicDamageAll(int m);         // 0x00040843
     void RunTicks(int set, const std::function<void()>& draw);
+    void MSpellFirestorm();  // 0x0003C4F2
+    void MSpellBodyCheck();  // 0x0003C6C9
+    int LevelChance(int i);  // 5 - (동료 레벨 - 몬스터 레벨), 0~10
+    void MSpellKael();       // 0x0003C180
+    void MSpellThanatos();   // 0x0003C2D9
+    void MSpellShakra();  // 0x0003BD34
+    void MSpellCornel();  // 0x0003C115
+    void MSpellAiroltoss();  // 0x0003B83F
+    void MSpellNeptune();  // 0x0003B5AB
+    void Ellipse(int cx, int cy, int r, std::uint8_t color);  // 0x00062B34
+    void HLine(int x0, int y, int x1, std::uint8_t color);     // 0x00062AAB
+    void PutPixel(int x, int y, std::uint8_t color);           // 0x0002D241
+    void SaveClip();     // 0x00030241
+    void RestoreClip();  // 0x000302B0
+    void MSpellGnome();  // 0x0003AEEB
+    void MSpellSlowAll();      // 0x0003A70D
+    void MSpellProtect(bool all);  // 0x0003A9D6 / 0x0003AC36
+    void MSpellProtectOne() { MSpellProtect(false); }
+    void MSpellProtectAll() { MSpellProtect(true); }
+    void MSpellMetis();   // 0x0003A234
+    void MSpellSlow();    // 0x0003A51E
+    void MSpellSpeedUp(bool all);   // 0x00039CE9 / 0x00039EDC
+    void MSpellSpeedUpOne() { MSpellSpeedUp(false); }
+    void MSpellSpeedUpAll() { MSpellSpeedUp(true); }
+    void MSpellAgniMiracle();   // 0x000398BE
+    void MSpellUncurie();       // 0x00039ABC
+    void MSpellPlasma();      // 0x000392B3
+    void MSpellPlasmaAll();   // 0x00039568
+    void MSpellTur();   // 0x00038EB0
+    void MSpellSwordGuard();   // 0x00038BC3
+    void MSpellDodge();        // 0x00038D6E
+    void MonsterSkillHit(int set);  // 0x000381BC
+    void MSpellCrossSlash();        // 0x00038B47
+    void MSpellSpinkRush() { MonsterSkillHit(0x18); }  // 0x00038D45
+    void MSpellLayup(bool all);  // 0x000377D3 / 0x00037A71
+    void MSpellLayupOne() { MSpellLayup(false); }
+    void MSpellLayupAll() { MSpellLayup(true); }
+    void MSpellHarp();     // 0x00037D56
+    void MSpellResii();    // 0x00037F58
     void MSpellElgaim();    // 0x0003710A
     void MSpellKorunpu();   // 0x000373A3
     void MSpellElprimAll(bool mega);  // 0x00036AA4 / 0x00036DD6
@@ -353,7 +394,10 @@ private:
     std::uint32_t rand_count_ = 0;  // 0x00080D45
     int number_color_ = 0;       // 0x00072017
     int clip_flags_ = 0;         // 0x000C5CAC
+    std::array<int, 4> clip_{16, 16, 336, 216};  // 0x000721AC: 자르기 사각형 x0, y0, x1, y1
+    std::array<int, 4> saved_clip_{};            // 0x00080C48
     int monster_spell_ = 0xFF;   // 0x00080D40
+    int forced_spell_ = -1;
     GridList items_, orb_list_, learned_list_;
     std::array<std::uint8_t, 0x27> item_list_{};      // 0x00080CF8
     std::array<std::uint8_t, 8> orb_spells_{};        // 0x00080C78

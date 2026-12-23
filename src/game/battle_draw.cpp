@@ -14,8 +14,6 @@ namespace protocoss::game {
 
 namespace {
 
-// 자르기 사각형 (0x000721AC: x0, y0, x1, y1)
-constexpr int kClipX0 = 16, kClipY0 = 16, kClipX1 = 336, kClipY1 = 216;
 // 숫자가 튀어 오르는 높이 (0x000721E9)
 constexpr int kBounce[20] = {20, 16, 12, 8, 4, 0, 4, 8, 12, 16, 20, 24, 26, 26, 24, 20, 22, 24, 20, 20};
 
@@ -100,6 +98,7 @@ void Battle::DrawClipped(int x, int y, const std::uint8_t* spr, bool flip) {
     if (flip) {
         x -= w;
     }
+    const int kClipX0 = clip_[0], kClipY0 = clip_[1], kClipX1 = clip_[2], kClipY1 = clip_[3];
     // 0x000630BF
     int flags = 0;
     if (y + h < kClipY0 || x >= kClipX1 || y >= kClipY1 || x + w < kClipX0) {

@@ -269,6 +269,16 @@ void Battle::MonsterAct() {
         physical();
         return;
     }
+    if (forced_spell_ >= 0) {
+        const std::uint8_t* rec = e_.MagicRecord(forced_spell_);
+        const int kind = rec ? rec[0x1B] : 0;
+        MonsterFlash(kind == 1 || kind == 2 ? 1 : 0, 0x0D);
+        target_ = kind == 3 ? m : pc_alive_[static_cast<std::size_t>(Rand(pc_alive_n_))];
+        monster_spell_ = forced_spell_;
+        MonsterMagic();
+        mon_tick_[static_cast<std::size_t>(m)] = 0;
+        return;
+    }
     // rand%10 이 +0x7E 보다 크면 물리 공격
     const int roll = Rand(10);
     if (M(m)[0x7E] < roll) {

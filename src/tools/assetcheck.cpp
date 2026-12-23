@@ -697,6 +697,13 @@ int CommandMenu(const fs::GameData& data, int slot, const std::string& out_dir, 
             vm.LoadArea(area);
             state->Var(0) = static_cast<std::uint16_t>(event);
             vm.Run(static_cast<std::uint16_t>(param));
+        } else if (direct.rfind("mspell", 0) == 0) {
+            char* end = nullptr;
+            const int group = static_cast<int>(std::strtol(direct.c_str() + 6, &end, 10));
+            battle.ForceMonsterSpell(static_cast<int>(std::strtol(end + 1, &end, 10)));
+            field.BeforeBattle();
+            battle.Run(group, 0);
+            field.AfterBattle(0);
         } else if (direct.rfind("battle", 0) == 0) {
             const int group = std::atoi(direct.c_str() + 6);
             field.BeforeBattle();
