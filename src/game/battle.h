@@ -247,7 +247,8 @@ private:
     void SceneShaded(int table);             // 0x0005D93C
     void ResetDac();                         // 0x0002C110
     void Tint(int mode);                     // 0x00052BA4
-    void PlayVisOverlay(const char* name);   // 0x0002D858
+    void PlayVisOverlay(const char* name, bool mirror = false, int x = 0, int y = 0);  // 0x0002D858 / 0x000300D6
+    void BlitMirrored(int x, int y, const std::uint8_t* src);  // 0x00064FD5
     bool ElementGuard(int t);                // 0x0002FB99
     int HurtMember(int t, int dmg);
     int HurtMonster(int m, int dmg);
@@ -257,6 +258,23 @@ private:
     int MemberMagicDamage(int m);            // 0x00040688
     int MemberMagicDamageAll(int m);         // 0x00040843
     void RunTicks(int set, const std::function<void()>& draw);
+    void MSpellAnelaiker();  // 0x00040262
+    void MSpellBlackHole();  // 0x0003FD8B
+    void MSpellFireClaw();  // 0x0003F934
+    void MSpellMegaPoison();  // 0x0003F323
+    void MSpellUndying();   // 0x0003F0EE
+    void MSpellRevenge();   // 0x0003F1FC
+    void MSpellSummonAllies();  // 0x0003E9E2
+    void MSpellLaughter();       // 0x0003ED9A
+    void MSpellBarrage();   // 0x0003E423
+    void MSpellLaser();     // 0x0003E80B
+    void MSpellWeb();          // 0x0003DE97
+    void MSpellHotWind();      // 0x0003E24C
+    void MSpellClaw();   // 0x0003DA63
+    void MSpellEarthquake();  // 0x0003D469
+    void MSpellMist();        // 0x0003D724
+    void MSpellProvoke();   // 0x0003CB1B
+    void MSpellNando();     // 0x0003CF5F
     void MSpellFirestorm();  // 0x0003C4F2
     void MSpellBodyCheck();  // 0x0003C6C9
     int LevelChance(int i);  // 5 - (동료 레벨 - 몬스터 레벨), 0~10
