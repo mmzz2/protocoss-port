@@ -542,14 +542,29 @@ void Battle::PanelMode(int mode, int sub) {
             Keep();
             WaitShown();
             break;
-        default:  // 3~6: 마법·아이템 목록 판 (0x0005CA3F) — 그 명령과 함께 옮긴다
-            Unimplemented("panel for magic/item lists");
+        default: {  // 3~6: 구슬·소환·배운 마법·아이템 목록 판 (0x0005CA3F)
             CopyBackground();
             PanelActors(sub);
             DrawPanel(8);
             DrawGauges();
-            Keep();
+            video::DrawPlanarSprite(vga, 0x1B, 0x1D, e_.Portrait(pc_[static_cast<std::size_t>(pc_turn_)].portrait), D());
+            video::DrawPlanarSprite(vga, 0x70, 0x12, MenuSprite(0x47) + 4, D());  // 목록 판
+            if (sub == 3) {
+                Keep();
+            }
+            // 열린 목록 (0x000549A0 / 0x0002DAA3 / 0x00054192 / 0x000581A5). 소환 목록 (4) 은 소환과 함께 옮긴다.
+            if (mode == 3) {
+                DrawList(orb_list_, 4, false);
+            } else if (mode == 5) {
+                DrawList(learned_list_, 4, true);
+            } else if (mode == 6) {
+                DrawList(items_, 6, true);
+            }
+            if (sub != 3) {
+                Keep();
+            }
             break;
+        }
     }
 }
 
@@ -731,7 +746,20 @@ void Battle::MonsterDeaths(int shade) {
         e_.SelectShade(7);
         SetMI(m, 0x10, 0);
         if (MI(m, 0) != 0) {
-            Unimplemented("monster revival");
+            // 되살아나는 몬스터: 체력을 다 채우고 한 번만 산다. 원본은 동료 마법 81 (0x00071F38) 을 지금 대상
+            // 번호 그대로 불러 그 번호의 동료 위에 효과를 보이고 되살아남 표시를 켠다. 동료 번호가 아니면 건너뛴다.
+            SetMI(m, 0x4F, MI(m, 0x53));
+            SetMI(m, 0x10, 1);
+            mon_turn_ = m;
+            if (target_ >= 0 && target_ < static_cast<int>(pc_.size())) {
+                PartySpell(81);
+            }
+            SetMI(m, 0, 0);
+            SetMI(m, 4, 0);
+            SetMI(m, 0x14, 1);
+            SetMI(m, 0x1C, 0);
+            SetMI(m, 8, 0);
+            mon_turn_ = -1;
         }
     }
     AliveMonsters();

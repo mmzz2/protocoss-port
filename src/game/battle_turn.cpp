@@ -1,6 +1,7 @@
 // 전투 차례: 게이지, 몬스터 행동, 동료 명령과 공격 (PROTOCOS.EXE 0x00058C00 ~ 0x000649BA 부근). battle.h 참고.
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 
@@ -541,13 +542,23 @@ void Battle::MonsterHitsMember() {
     const int member = pc_turn_;
     const int panel = panel_y_;
     if (P(t)[0x93E3] == 5) {
+        // 쓰러지면 되살아남 표시 (+0x18, 마법 81) 나 장신구 0x94 (일격값 확률) 로 11 리바이브
+        const auto revive = [&] {
+            const int saved = panel_y_;
+            panel_y_ = 0x21;
+            target_ = t;
+            PartySpell(11);
+            AliveParty();
+            panel_y_ = saved;
+        };
         if (PI(t, 0x18) == 0) {
-            if (P(t)[0x93E8] == 0x94 || P(t)[0x93E9] == 0x94) {
-                Unimplemented("revival accessory");
+            if ((P(t)[0x93E8] == 0x94 || P(t)[0x93E9] == 0x94) && Rand(10) < PU(t, 0x9389)) {
+                revive();
+            } else {
+                SetPI(t, 8, PI(t, 0x0C));
             }
-            SetPI(t, 8, PI(t, 0x0C));
         } else {
-            Unimplemented("revival spell");
+            revive();
             SetPI(t, 0x18, 0);
         }
     } else if (PI(t, 0x1C) == 0) {
@@ -676,8 +687,7 @@ bool Battle::Attack() {
     }
     bool ok;
     if (all) {
-        Unimplemented("all-enemy weapon (0x0005A77B), attacking one enemy instead");
-        ok = PickTarget();
+        ok = PickAllTargets();
     } else {
         ok = PickTarget();
     }
@@ -711,6 +721,23 @@ bool Battle::Attack() {
         mon_turn_ = -1;
         AliveParty();
     };
+    if (all) {
+        // 몬스터 모두를 친 무기: 살아 있는 몬스터마다 반격
+        const std::array<std::uint8_t, 5> list = mon_alive_;
+        const int n = mon_alive_n_;
+        for (int k = 0; k < n; ++k) {
+            const int o = list[static_cast<std::size_t>(k)];
+            if (MI(o, 4) == 0) {
+                if (MI(o, 8) > 1) {
+                    counter(o, true);
+                }
+            } else {
+                counter(o, false);
+            }
+        }
+        target_ = panel;
+        return true;
+    }
     const int m = target_;
     if (MI(m, 0x10) != 0) {
         // 원본은 무기가 없을 때 살아 있는 목록을 몬스터 번호로 읽는다
@@ -824,6 +851,144 @@ bool Battle::PickTarget() {
     }
 }
 
+// 0x0005A77B: 몬스터 모두를 치는 무기 (+0x34 가 3·4). 모든 몬스터의 이름과 표시를 함께 보이고 Enter 로 친다.
+bool Battle::PickAllTargets() {
+    int key = Key();
+    menu_mode_ = 8;
+    CopyBackground();
+    const std::array<std::uint8_t, 5> list = mon_alive_;
+    const int n = mon_alive_n_;
+    std::array<int, 5> x{}, y{};
+    for (int k = 0; k < n; ++k) {
+        const int m = list[static_cast<std::size_t>(k)];
+        x[static_cast<std::size_t>(k)] = S16(M(m) + 0x89) + S16(M(m) + 0x24);
+        y[static_cast<std::size_t>(k)] = S16(M(m) + 0x26) + S16(M(m) + 0x8B);
+    }
+    SetI32(MenuAni(1) + 2, 0);
+    bool choosing = true;
+    while (true) {
+        if (!choosing) {
+            PanelDown();
+            AttackAll();
+            return true;
+        }
+        DrawGauges();
+        for (int k = 0; k < n; ++k) {
+            const int m = list[static_cast<std::size_t>(k)];
+            e_.DrawTextShadow(x[static_cast<std::size_t>(k)] - 10, y[static_cast<std::size_t>(k)] - 0x11, RecordName(M(m) + 0x34), 0x50,
+                              D());
+            PlayMenuAni(x[static_cast<std::size_t>(k)], y[static_cast<std::size_t>(k)], 1);
+        }
+        Present();
+        if (key == 0x01) {
+            return false;
+        }
+        if (key == 0x1C || key == 0x39) {
+            choosing = false;
+            continue;
+        }
+        key = Key();
+        if (key != 0) {
+            continue;
+        }
+        mon_turn_ = ReadyMonster();
+        MonsterTurn();
+        if (pc_alive_n_ == 0 || P(pc_turn_)[0x93E3] == 5 || mon_alive_n_ == 0) {
+            PanelDown();
+            return true;
+        }
+        UpdateBars();
+    }
+}
+
+// 0x00059A0E: 몬스터 모두를 친다 (활이면 몬스터마다 화살). 맞은 몬스터는 하나씩 흔들리고, 피해는 끝에 한꺼번에 보인다.
+void Battle::AttackAll() {
+    const int i = pc_turn_;
+    if (PI(i, 4) != 2) {
+        StepForward();
+    }
+    SetPI(i, 8, PI(i, 0x0C));
+    const int level = P(i)[0x938D] - 1;
+    const std::uint8_t* lv = lev_.data() + static_cast<std::size_t>(PI(i, 4) * 0x1A + level) * 0x14;
+    SetPI(i, 0x0C, lv[0x0C]);
+    SceneWithPanel();
+    DrawParty();
+    DrawGauges();
+    Present();
+    SetI32(PAni(i) + 2, 0);
+    Sfx(2);
+    busy_[static_cast<std::size_t>(i)] = 1;
+    while (busy_[static_cast<std::size_t>(i)] != 0) {
+        AdvanceAniOf(i);
+        DrawParty();
+        DrawGauges();
+        Present();
+    }
+    const std::array<std::uint8_t, 5> list = mon_alive_;
+    const int n = mon_alive_n_;
+    std::array<int, 5> hx{}, hy{};
+    for (int k = 0; k < n; ++k) {
+        const int m = list[static_cast<std::size_t>(k)];
+        hx[static_cast<std::size_t>(k)] = S16(M(m) + 0x24) + static_cast<std::int8_t>(lv[0x10]) + S16(M(m) + 0x89);
+        hy[static_cast<std::size_t>(k)] = S16(M(m) + 0x26) + static_cast<std::int8_t>(lv[0x11]) + S16(M(m) + 0x8B);
+    }
+    const auto play = [&](int x, int y, int set) {
+        SetI32(EffectAni(set) + 2, 0);
+        for (bool done = false; !done;) {
+            DrawGauges();
+            done = PlayEffect(x, y, set);
+            Present();
+        }
+    };
+    for (int k = 0; k < n; ++k) {
+        const int m = list[static_cast<std::size_t>(k)];
+        if (PI(i, 4) == 2) {
+            SceneWithPanelParty();
+            const int set = PI(i, 0x0C);
+            const int kind = set == 6 ? 1 : set == 0x0B ? 2 : set == 0x0C ? 3 : set == 0x0D ? 4 : 0;
+            static constexpr int kArrow[5] = {0x14, 0x14, 0x15, 0x16, 0x17};
+            // 원본은 화살 종류를 몬스터 수로 나눈 값으로 고른다
+            play(S16(M(m) + 0x24) + S16(M(m) + 0x89) + 0x17, S16(M(m) + 0x26) + S16(M(m) + 0x8B) + 0x0C,
+                 kArrow[std::clamp(kind / std::max(1, n), 0, 4)]);
+        }
+        SceneWithPanelParty();
+        Sfx(1);
+        play(hx[static_cast<std::size_t>(k)], hy[static_cast<std::size_t>(k)], lv[0x0E]);
+        SceneDeath(static_cast<int>(mon_.size()));
+        for (int f = 0; f <= 0x0B; ++f) {
+            DrawGauges();
+            for (int j = 0; j < mon_alive_n_; ++j) {
+                const int o = mon_alive_[static_cast<std::size_t>(j)];
+                const std::uint8_t* spr = mon_[static_cast<std::size_t>(o)].sprite + 4;
+                // 원본은 몬스터 번호를 목록 순번과 비교한다
+                if (list[static_cast<std::size_t>(k)] == j) {
+                    const int sx = S16(M(o) + 0x24) + kShake[f];
+                    if (kShake[f] == -2) {
+                        video::DrawPlanarSpriteSolid(e_.Vga(), sx, S16(M(o) + 0x26), spr, 0x50, D());
+                    } else {
+                        video::DrawPlanarSprite(e_.Vga(), sx, S16(M(o) + 0x26), spr, D());
+                    }
+                } else {
+                    video::DrawPlanarSprite(e_.Vga(), S16(M(o) + 0x24), S16(M(o) + 0x26), spr, D());
+                }
+            }
+            Present();
+        }
+    }
+    std::array<int, 5> dmg{};
+    for (int k = 0; k < n; ++k) {
+        dmg[static_cast<std::size_t>(k)] = MemberDamage(list[static_cast<std::size_t>(k)]);
+    }
+    SceneWithPanelParty();
+    for (int k = 0; k < n; ++k) {
+        ShowNumber(hx[static_cast<std::size_t>(k)], hy[static_cast<std::size_t>(k)], 0x50, dmg[static_cast<std::size_t>(k)]);
+    }
+    MonsterDeaths(2);
+    AliveMonsters();
+    target_ = n > 0 ? list[0] : target_;  // 원본은 대상 자리에 목록을 덮어쓴다
+    SetPI(i, 0x0C, PI(i, 8));
+}
+
 std::string Battle::RecordName(const std::uint8_t* rec) const {
     std::string s;
     for (int k = 0; k < 0x15 && rec[k] != 0; ++k) {
@@ -832,7 +997,8 @@ std::string Battle::RecordName(const std::uint8_t* rec) const {
     return s;
 }
 
-// 0x00058C00: 친 뒤 무기에 걸린 마법 (일격값 확률), 구슬 (0x00058B20)
+// 0x00058C00: 친 뒤 손에 든 무기에 걸린 마법 (+0x35) 을 일격값 확률로 쓴다 (마력 소모).
+// 그 뒤 방패 (손, 0x53~0x65) 나 갑옷 (몸, 0x66~0x7B) 이 있으면 0x00058B20.
 void Battle::Strike() {
     const int saved = target_;
     for (int hand = 0; hand < 2; ++hand) {
@@ -853,12 +1019,46 @@ void Battle::Strike() {
         const std::uint8_t* rec = e_.WeaponRecord(w);
         const int spell = rec ? rec[0x35] : 0xFF;
         const bool hit = hand == 0 ? roll < cp : roll <= cp;
-        if (hit && spell < 0x57) {
-            SDL_Log("battle: weapon spell %d is not implemented yet", spell);
+        if (!hit || spell >= 0x57) {
+            continue;
+        }
+        const std::uint8_t* magic = e_.MagicRecord(spell);
+        const int cost = magic ? magic[0x19] : 0;
+        const int mp = PU(pc_turn_, 0x936F);
+        if (hand == 0 ? cost <= mp : cost < mp) {  // 원본은 두 손의 비교가 다르다
+            PartySpell(spell);
+            MonsterDeaths(2);
+            SetP16(pc_turn_, 0x936F, PU(pc_turn_, 0x936F) - cost);
         }
     }
     weapon_ = 0xFF;
+    const auto shield = [&](int slot) { return slot >= 0x53 && slot <= 0x65; };
+    if (shield(P(pc_turn_)[0x93E6])) {
+        ArmorSpell(2);
+    } else if (shield(P(pc_turn_)[0x93E7])) {
+        ArmorSpell(3);
+    } else if (P(pc_turn_)[0x93E5] > 0x65 && P(pc_turn_)[0x93E5] < 0x7C) {
+        ArmorSpell(1);
+    }
     target_ = saved;
+}
+
+// 0x00058B20: 장비 (+0x93E4 + slot) 에 마법이 걸려 있으면 일격값 확률로 자신에게 9 비오스 (마력 소모)
+void Battle::ArmorSpell(int slot) {
+    const std::uint8_t* bios = e_.MagicRecord(9);
+    const int cost = bios ? bios[0x19] : 0;
+    if (PU(pc_turn_, 0x936F) < cost) {
+        return;
+    }
+    if (!(Rand(10) < PU(pc_turn_, 0x9389))) {
+        return;
+    }
+    target_ = pc_turn_;
+    const std::uint8_t* rec = e_.WeaponRecord(P(pc_turn_)[0x93E4 + slot]);
+    if (rec && rec[0x35] != 0xFF) {
+        PartySpell(9);
+        SetP16(pc_turn_, 0x936F, PU(pc_turn_, 0x936F) - cost);
+    }
 }
 
 // 0x0005E812: 앞으로 나선다 (x = 0xAF)

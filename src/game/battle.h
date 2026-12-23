@@ -186,6 +186,9 @@ private:
     bool PickTarget();           // 0x0005A3F7
     int FirstTarget();           // 0x0005A30A
     void Strike();               // 0x00058C00
+    bool PickAllTargets();       // 0x0005A77B
+    void AttackAll();            // 0x00059A0E
+    void ArmorSpell(int slot);   // 0x00058B20
     void Hit();                  // 0x00058F8E
     int MemberDamage(int target);  // 0x000587C2
     // 0x00071C3D: 맞은 몬스터가 흔들리는 x 어긋남 (-2 인 프레임은 한 색 0x50)
