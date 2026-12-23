@@ -120,6 +120,7 @@ public:
     const std::uint8_t* Portrait(int index) const;
     // 페이드의 목표 팔레트 (6비트 768바이트, 0x0007FA40)
     const std::uint8_t* TargetPalette() const { return palette_.data(); }
+    std::uint8_t* MutableTargetPalette() { return palette_.data(); }
 
     // ---- 음량 ----
     // 메뉴의 음량 단계 (0x0007B868: [0] 음악, [1] 효과음, 0~6). 세이브의 변수 298, 299 로 오간다.

@@ -233,6 +233,72 @@ private:
     // ---- 마법 효과 (battle_spell.cpp) ----
     void PartySpell(int n);      // 0x00071DF4 표
     void MonsterSpell(int n);    // 0x00071C98 표
+    int EffFrame(int set);
+    void SetEffFrame(int set, int v);
+    int EffCount(int set);
+    int PcShift(int i, int which);           // 0x00064CE3
+    const std::uint8_t* PcSprite(int i);     // 0x00064DA2
+    void PcAt(int i, int& x, int& y);
+    void PcNumberAt(int i, int& x, int& y);
+    void ClearOffscreen();
+    void FillRectOn(int x, int y, int w, int h, std::uint8_t color, std::uint32_t page);
+    void SceneShaded(int table);             // 0x0005D93C
+    void ResetDac();                         // 0x0002C110
+    void Tint(int mode);                     // 0x00052BA4
+    void PlayVisOverlay(const char* name);   // 0x0002D858
+    bool ElementGuard(int t);                // 0x0002FB99
+    int HurtMember(int t, int dmg);
+    int HurtMonster(int m, int dmg);
+    int ElementScale(int m, int atk);
+    int MonsterMagicDamage(int t);           // 0x0002FE1A
+    int MonsterMagicDamageAll(int t);        // 0x0002FF97
+    int MemberMagicDamage(int m);            // 0x00040688
+    int MemberMagicDamageAll(int m);         // 0x00040843
+    void RunTicks(int set, const std::function<void()>& draw);
+    void MSpellElgaim();    // 0x0003710A
+    void MSpellKorunpu();   // 0x000373A3
+    void MSpellElprimAll(bool mega);  // 0x00036AA4 / 0x00036DD6
+    void MSpellElprims() { MSpellElprimAll(false); }
+    void MSpellMegaElprima() { MSpellElprimAll(true); }
+    void MSpellBarrier();   // 0x00036031
+    void MSpellElprim();    // 0x000367B0
+    void MSpellDetona();   // 0x00035BFE
+    void MSpellTundo();    // 0x00036335
+    void RedrawBelow(int y);
+    void MSpellDrain(bool mp);  // 0x00034DA0 / 0x000354CA
+    void MSpellSamagael() { MSpellDrain(false); }  // 0x00034DA0
+    void MSpellSowroel() { MSpellDrain(true); }    // 0x000354CA
+    void DimFlash(bool r, bool g, bool b);  // 0x00034604 / 0x000349BF 의 색 깜빡임
+    void MSpellUnparzon();    // 0x00034604
+    void MSpellParzon();      // 0x000349BF
+    void MSpellRetarka();     // 0x00034028
+    void MSpellUnvaisha();    // 0x000342E0
+    void MonsterBuffEffect(int set);  // 0x00033AC1
+    void MSpellCureStone();     // 0x000336F2
+    void MSpellCurePoison();    // 0x000338C0
+    void MSpellBuff(int field, int set, int cap, bool quarter);  // 0x00033C7B 등
+    void MSpellGebra() { MSpellBuff(0x6B, 0x20, 5000, true); }   // 0x00033C7B
+    void MSpellStoner() { MSpellBuff(0x6F, 0x22, 5000, true); }  // 0x00033D24
+    void MSpellSpeed();          // 0x00033DEE
+    void MSpellCurie() { MSpellBuff(0x73, 0x21, 5000, true); }   // 0x00033EE5
+    void MSpellTarka();          // 0x00033FAF
+    void MSpellVaisha();         // 0x00034267
+    void MSpellPneuma();       // 0x000326BB
+    void MSpellBios();         // 0x00032CEE
+    void MSpellBiosAll();      // 0x00032F51
+    void MSpellNone() {}       // 0x000332AE (몬스터가 쓰면 아무 일도 없다)
+    void MSpellEsna();         // 0x000332CD
+    void WhiteBands(int k, int phase);
+    bool StatusImmune(int t, int status);  // 0x0002FD20
+    int ResistLevel(int t);                // 0x000301BB
+    void MSpellAirBoltAll();   // 0x000316DB
+    void MSpellPoison();       // 0x00031BD8
+    void MSpellDeath();        // 0x00031FFF
+    void MSpellFlare();          // 0x000302F7
+    void MSpellFlareAll();       // 0x000305F0
+    void MSpellBlizzard();       // 0x00030BC6
+    void MSpellBlizzardAll();    // 0x00030F0B
+    void MSpellAirBolt();        // 0x0003130A
     std::string RecordName(const std::uint8_t* rec) const;  // 기록 앞의 이름 (21바이트)
     void Sfx(int n);             // 0x00061291
 
