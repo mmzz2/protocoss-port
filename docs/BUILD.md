@@ -106,11 +106,18 @@ keyPassword=...
 | `tools/fnt_extract.py` | `PROTOCOS.FNT`에서 본 게임 실행 파일을 풀어낸다 (2절) |
 | `tools/le_flatten.py` | LE 실행 파일에 재배치를 적용해 평면 메모리 이미지(`.flat.bin`)와 정보(`.flat.json`)를 만든다 |
 | `tools/ghidra_import.py` | 위 이미지를 Ghidra 프로젝트 `work/ghidra/protocoss`로 불러와 자동 분석한다 |
+| `tools/ghidra_decompile.py` | 함수(주소, 참조하는 문자열이나 데이터)를 디컴파일해 `work/re/`에 쓴다 |
 | `tools/run_reference.py` | 원본을 DOSBox-X로 실행한다 (레퍼런스) |
+| `tools/dump_assets.py` | 원본 그래픽·글꼴·표를 PNG/JSON으로 내보내고 디코딩 실패를 보고한다 (`work/extracted/assets/`) |
+| `tools/check_font_tables.py` | 한글 조합 규칙을 원본 실행 파일의 표와 대조한다 |
 
 ### 4.1 Ghidra
 
-Ghidra 12에는 LE 형식 로더가 없다. `tools/ghidra_import.py`가 LE를 평면 이미지로 바꾼 뒤 raw binary로 불러오고, `tools/ghidra/ProtocossLeSetup.java`가 객체별 메모리 블록과 엔트리를 잡는다.
+Ghidra 12에는 LE 형식 로더가 없다. `tools/ghidra_import.py`가 다음 순서로 처리한다.
+
+1. LE를 재배치가 적용된 평면 이미지로 바꿔 raw binary로 불러온다.
+2. `tools/ghidra/ProtocossLeSetup.java`(분석 전): 객체별 메모리 블록과 엔트리를 잡는다. 재배치 정보에서 얻은 코드 주소를 디스어셈블하고, 데이터에서 가리키는 코드는 함수로 만든다. 간접 호출로만 닿는 함수가 많아서 이 단계가 필요하다.
+3. `tools/ghidra/ProtocossWatcom.java`(분석 후): Watcom 레지스터 호출 규약(`__watcall`: 인자 EAX, EDX, EBX, ECX)을 추가해 모든 함수에 적용한다. 이 단계가 없으면 디컴파일 결과에서 인자가 사라진다.
 
 ```sh
 # GHIDRA_INSTALL_DIR 에 Ghidra 설치 폴더, JAVA_HOME 에 JDK 21 이상
@@ -118,6 +125,15 @@ python tools/ghidra_import.py work/extracted/PROTOCOS.EXE
 ```
 
 분석이 끝나면 Ghidra에서 `work/ghidra/protocoss.gpr`을 연다. 다시 실행하면 프로그램을 덮어쓰므로 Ghidra에서 붙인 이름과 주석이 사라진다. 그래서 처음 한 번만 실행한다.
+
+헤드리스로 함수를 디컴파일해 읽을 수도 있다. 결과는 원본 코드에서 나온 것이므로 `work/re/`에만 둔다.
+
+```sh
+python tools/ghidra_decompile.py work/re/font.c 0x14108 ref:0x79320 "HANGUL.FNT"
+#   0x<주소>       그 주소의 함수
+#   ref:0x<주소>   그 데이터를 참조하는 함수
+#   문자열         그 문자열을 참조하는 함수
+```
 
 ### 4.2 레퍼런스 실행 환경 (DOSBox-X)
 

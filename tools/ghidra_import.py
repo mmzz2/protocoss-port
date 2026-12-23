@@ -44,6 +44,7 @@ def main():
         "-cspec", "gcc",
         "-scriptPath", str(REPO / "tools" / "ghidra"),
         "-preScript", "ProtocossLeSetup.java", str(json_path),
+        "-postScript", "ProtocossWatcom.java",
     ]
     print(" ".join(cmd))
     sys.exit(subprocess.call(cmd))

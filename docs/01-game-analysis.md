@@ -14,7 +14,7 @@
 | 연도·플랫폼 | 1996년, MS-DOS (32비트 보호 모드, DOS/4GW) |
 | 장르 | 롤플레잉 (탑뷰 필드 + 별도 화면 전투) |
 | 언어 | 한국어 (조합형 한글) |
-| 해상도 | 320×200, 256색 (VGA 모드 13h) |
+| 해상도 | 320×200, 256색 (VGA Mode X: 언체인드 4플레인) |
 | 사운드 | Sound Blaster 1.x / 2.x / Pro / 16 |
 
 **줄거리와 진행** (매뉴얼 공략문과 데이터에서 파악): 주인공 카만은 아버지 벨슨그가 "검은 망토"에게 납치되자 여행을 떠나고, 최종 보스 넬피와 싸운다. 동료로 엔키드, 로파니, 그랏샤, 셀라무스 등이 합류하거나 빠진다. 진행은 6개 지역(AREA00~05)으로 나뉜다.
@@ -90,6 +90,7 @@ START.EXE     CD → 하드디스크 복사 (Borland C++)
 
 ### 3.1 그래픽 (확인)
 - 320×200 8bpp. 스크린샷 5장이 모두 320×200이다.
+- 출력은 VGA **Mode X**(언체인드 4플레인)다. VRAM 한 줄이 88바이트(352픽셀)인 가상 화면에 여백을 두고 그리며, 페이지 여러 장을 번갈아 쓴다(1단계에서 확인, [formats/README.md](formats/README.md#화면-구조-참고)).
 - 팔레트는 6비트 VGA 값(0~63)×3×256 = 768 B (`DATA\PROTOCOS.PAL`, `GRP\NOONTI.PAL`). VIS 파일마다 자체 팔레트가 있다.
 - `GRP\BACK.DAT` = 2,048,000 B = 64,000 × 32. 전체 화면 32장 분량이다(**추정**).
 - `GRP\BACK.FXP` = 2,048 B = 256 × 8. 팔레트 효과(페이드, 명암) 변환표로 보인다(**추정**). "FX palette number ERROR" 메시지가 있다.
@@ -143,10 +144,10 @@ START.EXE     CD → 하드디스크 복사 (Borland C++)
 
 | 종류 | 개수 | 구조 | 용도 |
 |---|---|---|---|
-| `*.VIS` | 90 | +0 u16 블록 수, +2 u16 프레임 수, +4 `"VIS"`, 이어서 팔레트 768 B, 프레임 데이터 | 연출 애니메이션: 오프닝 `OPEN`, 프롤로그 `PRO1~6`, 엔딩 `#0~#5`, 소환수·대마법 연출(`AKIRA`, `MEDIL`, `CALEETO`, `SSTAR`, `MAC-W`, `NW-KK`, `SB*`, 번호 VIS) |
-| `*.SPR` | 7 | u32 개수 + u32 오프셋 테이블 + 스프라이트 | `USER`(주인공, 44), `PEOPLE`(NPC), `MONSTER`(123), `EFFECT`(396), `BAT-MENU`(219), `SMALL`, `EXTRA` |
-| `*.IMG` | 6 | u32 개수 + 오프셋 테이블 (TIMETL 제외) | UI: `COMMON`, `IMENU`, `STATMENU`, `SLEEP`, `PRESS`, `TIMETL` |
-| `PEOPLE.SDA` | 3,300 | NPC 스프라이트 속성 | 추정 |
+| `*.VIS` | 90 | 델타 RLE 애니메이션, `#4.VIS`만 원시 파노라마 ([formats/vis.md](formats/vis.md)) | 연출 애니메이션: 오프닝 `OPEN`, 프롤로그 `PRO1~6`, 엔딩 `#0~#5`, 소환수·대마법 연출(`AKIRA`, `MEDIL`, `CALEETO`, `SSTAR`, `MAC-W`, `NW-KK`, `SB*`, 번호 VIS) |
+| `*.SPR` | 7 | 플레인별 열 RLE 그림의 묶음 ([formats/sprite.md](formats/sprite.md)) | `USER`(아군 11명), `PEOPLE`(NPC), `MONSTER`(123), `EFFECT`(396), `BAT-MENU`(219), `SMALL`, `EXTRA` |
+| `*.IMG` | 6 | SPR과 같은 그림 형식, 머리 없음 | UI: `COMMON`(초상화), `IMENU`, `STATMENU`, `SLEEP`, `PRESS`, `TIMETL` |
+| `PEOPLE.SDA` | 3,300 | `PEOPLE.SPR` 색인 (인물 412명) | 확인 |
 | `BACK.DAT`/`.FXP` | | 3.1절 참고 | 추정 |
 | `END.MOV` | 6.6 MB | 엔딩 동영상 | 추정 |
 | `PRO0.DAT` | 285,568 | 프롤로그 데이터 | 미확인 |
@@ -203,7 +204,7 @@ START.EXE     CD → 하드디스크 복사 (Borland C++)
 |---|---|---|
 | ★★★ | `G&M` 이벤트 스크립트: 명령 세트, 대사 인코딩, 플래그와 변수 | PROTOCOS.EXE의 로더·인터프리터 분석 + DOSBox 실행 관찰 |
 | ★★★ | `MAP`/`SOC`/`MDA`/`SDA` 구조: 타일 크기, 레이어, 충돌, 이벤트 트리거 | 로더 분석 + 렌더 결과를 스크린샷과 대조 |
-| ★★★ | `SPR`/`IMG`/`VIS` 픽셀 인코딩 (RLE 여부, 투명색) | 오프셋 테이블은 확인함. 프레임 디코딩 구현 후 눈으로 검증 |
+| ~~★★★~~ | ~~`SPR`/`IMG`/`VIS` 픽셀 인코딩~~ | **해결 (1단계)**: [formats/](formats/README.md) |
 | ★★★ | 전투 규칙: 턴 순서, 데미지·명중 공식, AI, `MON_PARA`/`MON_GRP`/`LEV_PARA` 필드 | 전투 루틴 분석, DOSBox 디버거로 값 비교 |
 | ★★ | `MFA` 음악 포맷과 OPL 레지스터 사용 | 사운드 드라이버 루틴 분석, DOSBox OPL 캡처(DRO)와 대조 |
 | ★★ | 세이브 구조 (2,944 B) | 상태를 바꿔 가며 세이브 차분 비교 |

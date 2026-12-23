@@ -7,6 +7,7 @@
 | [01-game-analysis.md](01-game-analysis.md) | 원본 게임 분석: 실행 구조, 기술 사양, 데이터 파일 카탈로그, 미해결 항목 |
 | [02-porting-plan.md](02-porting-plan.md) | 포팅 계획: 접근 방식, 아키텍처, 공개판과 개인판, Android 설계, 단계별 로드맵, 위험 요소 |
 | [BUILD.md](BUILD.md) | 원본 데이터와 산출물 배치 규칙, 빌드 방법 |
+| [formats/](formats/README.md) | 원본 파일 형식 명세 |
 
 ## 원본 데이터 정책
 
@@ -26,5 +27,4 @@
 
 ## 앞으로 추가할 문서
 
-- `formats/*.md`: 파일 형식 명세
 - `re/*.md`: 원본 함수 분석 기록

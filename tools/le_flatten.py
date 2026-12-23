@@ -82,6 +82,12 @@ class LeImage:
         d = self.d
         bases = {o["index"]: o["base"] for o in self.objects}
         stats = {}
+        # 코드 객체를 가리키는 재배치 대상. 출처가 데이터 객체면 함수 포인터 테이블일 가능성이 높다.
+        self.code_refs_from_code, self.code_refs_from_data = set(), set()
+        code_ranges = [(o["base"], o["base"] + o["size"]) for o in self.objects if o["flags"] & 0x4]
+
+        def in_code(a):
+            return any(b <= a < e for b, e in code_ranges)
 
         def put(addr, fmt, value):
             o = addr - lo
@@ -127,6 +133,8 @@ class LeImage:
                 target = bases[obj] + target_off
                 for so in srcoffs:
                     addr = page_addr[page] + so
+                    if kind in (0x07, 0x08) and in_code(target):
+                        (self.code_refs_from_code if in_code(addr) else self.code_refs_from_data).add(target)
                     if kind == 0x07:      # 32비트 오프셋
                         put(addr, "<I", target)
                     elif kind == 0x08:    # 32비트 자기 상대
@@ -160,6 +168,8 @@ def write_flat(exe_path, out_stem):
             for o in le.objects
         ],
         "fixups": stats,
+        "code_refs_from_code": sorted(le.code_refs_from_code),
+        "code_refs_from_data": sorted(le.code_refs_from_data),
     }
     bin_path, json_path = f"{out_stem}.bin", f"{out_stem}.json"
     with open(bin_path, "wb") as f:

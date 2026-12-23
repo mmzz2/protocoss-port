@@ -51,6 +51,22 @@ public class ProtocossLeSetup extends GhidraScript {
         currentProgram.getSymbolTable().addExternalEntryPoint(entryAddr);
         disassemble(entryAddr);
         createFunction(entryAddr, "entry");
+
+        // Watcom 코드는 함수 테이블과 간접 호출이 많아 기본 분석만으로는 함수를 많이 놓친다.
+        // 재배치 정보에서 나온 코드 주소를 미리 디스어셈블하고, 데이터에서 가리키는 곳은 함수로 만든다.
+        int made = 0;
+        for (long a : longArray(json, "code_refs_from_code")) {
+            disassemble(toAddr(a));
+        }
+        for (long a : longArray(json, "code_refs_from_data")) {
+            Address addr = toAddr(a);
+            disassemble(addr);
+            if (getFunctionAt(addr) == null && createFunction(addr, null) != null) {
+                made++;
+            }
+        }
+        println("functions from data pointers: " + made);
+        setAnalysisOption(currentProgram, "Aggressive Instruction Finder", "true");
         println("Protocoss LE setup done: " + objects.size() + " objects, entry " + entryAddr);
     }
 
@@ -60,6 +76,20 @@ public class ProtocossLeSetup extends GhidraScript {
             throw new IllegalArgumentException("missing field " + name);
         }
         return Long.parseLong(m.group(1));
+    }
+
+    private static List<Long> longArray(String json, String name) {
+        List<Long> out = new ArrayList<>();
+        Matcher m = Pattern.compile("\"" + name + "\"\\s*:\\s*\\[([^\\]]*)]").matcher(json);
+        if (m.find()) {
+            for (String part : m.group(1).split(",")) {
+                part = part.trim();
+                if (!part.isEmpty()) {
+                    out.add(Long.parseLong(part));
+                }
+            }
+        }
+        return out;
     }
 
     private static List<LeObject> parseObjects(String json) {
