@@ -23,7 +23,11 @@ add_library(protocoss_core STATIC
     game/field_people.cpp
     game/game_main.cpp
     game/game_state.cpp
+    game/menu.cpp
+    game/menu_items.cpp
     game/menu_key.cpp
+    game/menu_party.cpp
+    game/save_store.cpp
     game/scenes/title.cpp
     game/script_vm.cpp
 )

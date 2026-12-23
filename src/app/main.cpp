@@ -40,6 +40,7 @@ struct App {
     SDL_Texture* screen = nullptr;
 
     std::unique_ptr<protocoss::fs::GameData> data;
+    std::string save_dir;
     protocoss::video::Vga vga;
     protocoss::input::Keyboard keyboard;
     protocoss::audio::Mixer mixer;
@@ -70,7 +71,7 @@ void StartGame(App& app) {
     app.clock.SetPresenter([&app] { Present(app); });
     app.game_thread = std::thread([&app] {
         try {
-            protocoss::game::GameMain(*app.engine);
+            protocoss::game::GameMain(*app.engine, app.save_dir);
         } catch (const protocoss::system::QuitRequested&) {
             // 정상 종료
         } catch (const std::exception& e) {
@@ -129,6 +130,22 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
     const auto location = protocoss::fs::LocateGameData(argc, argv);
     SDL_Log("data: source=%s root=%s", protocoss::fs::ToString(location.source), location.root.c_str());
     app->data = std::make_unique<protocoss::fs::GameData>(location);
+
+    // 세이브: --saves <폴더> 가 있으면 그곳, 없으면 SDL 의 앱 전용 쓰기 폴더 (Android 는 앱 내부 저장소)
+    for (int i = 1; i + 1 < argc; ++i) {
+        if (std::string(argv[i]) == "--saves") {
+            app->save_dir = argv[i + 1];
+            if (!app->save_dir.empty() && app->save_dir.back() != '/' && app->save_dir.back() != '\\') {
+                app->save_dir += '/';
+            }
+        }
+    }
+    if (app->save_dir.empty()) {
+        if (char* pref = SDL_GetPrefPath("protocoss-port", "protocoss")) {
+            app->save_dir = pref;
+            SDL_free(pref);
+        }
+    }
 
 #if defined(SDL_PLATFORM_ANDROID)
     const SDL_WindowFlags window_flags = SDL_WINDOW_FULLSCREEN;

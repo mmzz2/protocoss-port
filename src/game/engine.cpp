@@ -1,5 +1,7 @@
 #include "game/engine.h"
 
+#include <algorithm>
+
 #include <SDL3/SDL.h>
 
 #include <cstdio>
@@ -42,6 +44,7 @@ void Engine::Init() {
 
     items_ = ReadOrThrow(".\\DATA\\ITEM.LST");      // 0x00012DC4
     weapons_ = ReadOrThrow(".\\DATA\\WEAPON.LST");
+    magic_ = ReadOrThrow(".\\DATA\\MAGIC.LST");
 
     // 공용 효과음 16개 (0x0002B560: .\S&W\E%04d.EFF)
     for (int i = 0; i < static_cast<int>(sfx_.size()); ++i) {
@@ -133,6 +136,72 @@ void Engine::DrawImage(int x, int y, std::size_t index, std::uint32_t page) {
     video::DrawPlanarSprite(vga_, x, y, image_bank_->Item(index), page);
 }
 
+void Engine::DrawImageShaded(int x, int y, std::size_t index, std::uint32_t page) {
+    if (!image_bank_ || index >= image_bank_->Count() || !shade) {
+        throw EngineError("image index out of range: " + std::to_string(index));
+    }
+    video::DrawPlanarSpriteRemapped(vga_, x, y, image_bank_->Item(index), shade, page);
+}
+
+void Engine::ShadeImage(int x, int y, std::size_t index, std::uint32_t page) {
+    if (!image_bank_ || index >= image_bank_->Count() || !shade) {
+        throw EngineError("image index out of range: " + std::to_string(index));
+    }
+    video::ShadePlanarSprite(vga_, x, y, image_bank_->Item(index), shade, page);
+}
+
+void Engine::DrawDigits(int x, int y, const std::string& text, std::uint32_t page, bool shaded) {
+    int glyph = -1;  // 원본은 초기화하지 않은 지역 변수
+    for (const char ch : text) {
+        const auto c = static_cast<std::uint8_t>(ch);
+        const int at = x;
+        if (c >= '0' && c <= '9') {
+            glyph = c - 0x1F;
+            x += 8;
+        } else if (c >= 'A' && c <= 'Z') {
+            glyph = c - 0x26;
+            x += 9;
+        } else if (c >= 'a' && c <= 'z') {
+            glyph = static_cast<std::uint8_t>(c + 0xBA);
+            x += 9;
+        }
+        if (glyph < 0) {
+            continue;
+        }
+        if (shaded) {
+            DrawImageShaded(at, y, static_cast<std::size_t>(glyph), page);
+        } else {
+            DrawImage(at, y, static_cast<std::size_t>(glyph), page);
+        }
+    }
+}
+
+void Engine::DrawDigitsRight(int x, int y, const std::string& text, std::uint32_t page, bool shaded) {
+    DrawDigits(x - static_cast<int>(text.size()) * 8, y, text, page, shaded);
+}
+
+void Engine::FillPage(std::uint8_t color, std::uint32_t page) {
+    for (std::uint32_t a = 0; a < static_cast<std::uint32_t>(kPageB); ++a) {
+        for (int plane = 0; plane < 4; ++plane) {
+            vga_.At(page + a, plane) = color;
+        }
+    }
+}
+
+void Engine::SelectShade(int n) {
+    if (n < 0 || n > 7 || !shade_tables) {
+        throw EngineError("bad shade table " + std::to_string(n));
+    }
+    shade = shade_tables + 256 * n;
+}
+
+void Engine::ApplyVolumeLevels() {
+    static constexpr std::uint8_t kMusic[7] = {0, 21, 42, 63, 84, 105, 127};  // 0x00071524
+    static constexpr std::uint8_t kSfx[7] = {0, 10, 20, 30, 40, 50, 64};      // 0x0007152B
+    music_volume = kMusic[std::min<int>(volume_level[0], 6)];
+    sfx_volume = kSfx[std::min<int>(volume_level[1], 6)];
+}
+
 void Engine::DrawText(int x, int y, const std::string& johab, std::uint8_t color, std::uint32_t page) {
     const int start_x = x;
     for (std::size_t i = 0; i < johab.size(); ++i) {
@@ -209,6 +278,12 @@ void Engine::DrawPortrait(int x, int y, int index, std::uint32_t page) {
     }
 }
 
+void Engine::DrawPortraitShaded(int x, int y, int index, std::uint32_t page) {
+    if (common_ && shade && index >= 0 && static_cast<std::size_t>(index) < common_->Count()) {
+        video::DrawPlanarSpriteRemapped(vga_, x, y, common_->Item(static_cast<std::size_t>(index)), shade, page);
+    }
+}
+
 std::string Engine::OriginalString(std::uint32_t addr) {
     if (!original_exe_) {
         auto exe = formats::ExtractArchiveEntry(ReadOrThrow("PROTOCOS.FNT"), "PROTOCOS.EXE");
@@ -226,6 +301,11 @@ const std::uint8_t* Engine::ItemRecord(int index) const {
     return o + 58 <= items_.size() ? items_.data() + o : nullptr;
 }
 
+const std::uint8_t* Engine::MagicRecord(int index) const {
+    const std::size_t o = static_cast<std::size_t>(index) * 89;
+    return o + 89 <= magic_.size() ? magic_.data() + o : nullptr;
+}
+
 const std::uint8_t* Engine::WeaponRecord(int index) const {
     const std::size_t o = static_cast<std::size_t>(index) * 84;
     return o + 84 <= weapons_.size() ? weapons_.data() + o : nullptr;
@@ -240,7 +320,7 @@ void Engine::ClearKeys() {
 
 void Engine::PlaySfx(int index) {
     if (index >= 0 && index < static_cast<int>(sfx_.size())) {
-        mixer_.Play(sfx_[index]);
+        mixer_.Play(sfx_[index], sfx_volume * 4);  // 원본은 0~64 (0x00071648)
     }
 }
 

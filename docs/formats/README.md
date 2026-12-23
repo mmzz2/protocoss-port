@@ -12,6 +12,7 @@
 | [map.md](map.md) | `MAP/AREAnn.MAP/SOC/MDA/SDA` | 구조 확정, 속성 비트는 3b에서 |
 | [script.md](script.md) | `DATA/AREAnn.G&M` 이벤트 스크립트, 대사 문법 | 확정 (상점·문 등 명령 몇 개는 의미만) |
 | [autoani.md](autoani.md) | `DATA/AUTOANI.nnn` 자동 연출 | 확정 |
+| [save.md](save.md) | `DATA/START.DAT`, `DATA/SAVEn.DAT` 세이브 | 확정 (동료 기록의 칸 일부는 전투에서) |
 
 애니메이션 정의(`ANI`), 음악(`MFA`)은 해당 단계에서 추가한다. 효과음(`EFF`)은 [03-engine.md](../03-engine.md#5-소리)에 적었다([02-porting-plan.md](../02-porting-plan.md#5-단계별-로드맵)).
 

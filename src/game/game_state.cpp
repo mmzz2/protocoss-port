@@ -1,5 +1,7 @@
 #include "game/game_state.h"
 
+#include <algorithm>
+#include <ctime>
 #include <stdexcept>
 #include <string>
 
@@ -19,6 +21,38 @@ std::optional<GameState> GameState::Parse(std::vector<std::uint8_t> file) {
     // 파일 날짜는 복사하면 바뀌므로 포트는 이 검사를 하지 않는다.
     s.raw_ = std::move(file);
     return s;
+}
+
+std::vector<std::uint8_t> GameState::Serialize(std::uint16_t dos_time) const {
+    std::vector<std::uint8_t> out(raw_.begin(), raw_.begin() + static_cast<std::ptrdiff_t>(kStateVarsOffset));
+    for (int i = 0; i < kVarCount; ++i) {
+        const std::uint16_t v = vars_[static_cast<std::size_t>(i)];
+        out.push_back(static_cast<std::uint8_t>(v));
+        out.push_back(static_cast<std::uint8_t>(v >> 8));
+    }
+    const std::uint16_t check = dos_time ^ 0x7F7F;
+    out.push_back(static_cast<std::uint8_t>(check));
+    out.push_back(static_cast<std::uint8_t>(check >> 8));
+    return out;
+}
+
+std::uint16_t GameState::DosTimeNow() {
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+#if defined(_WIN32)
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+    return static_cast<std::uint16_t>((local.tm_hour << 11) | (local.tm_min << 5) | (local.tm_sec / 2));
+}
+
+void GameState::SetLocationNameRaw(const std::string& johab) {
+    // 원본은 0x50바이트 칸에 sprintf 한다: 글자와 끝의 0 만 쓰고 그 뒤는 그대로 둔다 (세이브 바이트가 같도록).
+    // 넘치는 이름은 없지만 칸 안으로 자른다.
+    const std::size_t n = std::min<std::size_t>(johab.size(), 0x4F);
+    std::copy(johab.begin(), johab.begin() + static_cast<std::ptrdiff_t>(n), raw_.begin());
+    raw_[n] = 0;
 }
 
 std::uint32_t GameState::U32(std::size_t o) const { return formats::ReadU32(raw_, o); }
@@ -69,6 +103,23 @@ std::size_t GameState::Offset(std::uint32_t addr, std::size_t bytes) const {
 }
 
 std::uint8_t& GameState::Mem8(std::uint32_t addr) { return raw_[Offset(addr, 1)]; }
+
+bool GameState::Contains(std::uint32_t addr) const {
+    for (const Region& r : kRegions) {
+        if (addr >= r.addr && addr < r.addr + r.size) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::uint16_t GameState::Mem16(std::uint32_t addr) const { return formats::ReadU16(raw_, Offset(addr, 2)); }
+
+void GameState::SetMem16(std::uint32_t addr, std::uint16_t value) {
+    const std::size_t o = Offset(addr, 2);
+    raw_[o] = static_cast<std::uint8_t>(value);
+    raw_[o + 1] = static_cast<std::uint8_t>(value >> 8);
+}
 
 std::int32_t GameState::Mem32(std::uint32_t addr) const {
     return static_cast<std::int32_t>(formats::ReadU32(raw_, Offset(addr, 4)));

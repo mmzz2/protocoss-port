@@ -54,6 +54,12 @@ private:
 // 원본 그리기 함수. 좌표는 원본과 같은 가상 화면 좌표(보이는 영역 원점 = (16, 16)), page 는 VRAM 주소.
 // 플레인별 열 RLE 그림 (PROTOCOS.EXE 0x0002D11A)
 void DrawPlanarSprite(Vga& vga, int x, int y, const std::uint8_t* data, std::uint32_t page);
+// 같은 그림을 256바이트 색 변환표로 바꿔 그린다 (상태 이상 인물, 흐린 숫자, 0x0002CF03)
+void DrawPlanarSpriteRemapped(Vga& vga, int x, int y, const std::uint8_t* data, const std::uint8_t* table,
+                              std::uint32_t page);
+// 그림 모양대로 바탕 픽셀을 색 변환표로 바꾼다 (그림자, 0x0002D040)
+void ShadePlanarSprite(Vga& vga, int x, int y, const std::uint8_t* data, const std::uint8_t* table,
+                       std::uint32_t page);
 // 8x8 맵 타일 (64바이트: 플레인 4개 x 8행 x 2바이트). x 는 4의 배수 (0x0002D19E)
 void DrawTile8(Vga& vga, int x, int y, const std::uint8_t* tile, std::uint32_t page);
 // 8x8 맵 타일, 0xFF 픽셀은 투명 (앞쪽 덮개 타일, 0x0002D1E6)

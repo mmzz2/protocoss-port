@@ -55,10 +55,10 @@ std::uint32_t Field::DrawPage() const { return static_cast<std::uint32_t>(e_.dra
 
 // 0x000133E0
 void Field::OpenTextBox() {
-    shade_table_ = tileset_->extra.data() + 4 * 256;
+    e_.SelectShade(4);
     for (int i = 0; i < 5; ++i) {
         OverlayBegin();
-        video::RemapRect(e_.Vga(), kBoxX, kBoxStepY[i], kBoxW, kBoxStepH[i], shade_table_, DrawPage());
+        video::RemapRect(e_.Vga(), kBoxX, kBoxStepY[i], kBoxW, kBoxStepH[i], e_.shade, DrawPage());
         OverlayEnd(0x10, 0x96, 0x140, 0x32);
     }
 }
@@ -67,7 +67,7 @@ void Field::OpenTextBox() {
 void Field::CloseTextBox() {
     for (int i = 4; i >= 0; --i) {
         OverlayBegin();
-        video::RemapRect(e_.Vga(), kBoxX, kBoxStepY[i], kBoxW, kBoxStepH[i], shade_table_, DrawPage());
+        video::RemapRect(e_.Vga(), kBoxX, kBoxStepY[i], kBoxW, kBoxStepH[i], e_.shade, DrawPage());
         e_.Flip();
         RestoreCurrent();
         video::CopyRectWrapSource(e_.Vga(), 0, 0x96, 0x150, 0x32, DrawPage(), static_cast<std::uint32_t>(e_.clean + e_.scroll));
@@ -86,7 +86,7 @@ void Field::SlidePortrait(const std::string& name, int portrait, bool entering) 
     int x = entering ? length * -8 + 0x10 : 0x1E;
     for (int i = 0; i < frames; ++i) {
         OverlayBegin();
-        video::RemapRect(e_.Vga(), kBoxX, kBoxY, kBoxW, kBoxRows, shade_table_, DrawPage());
+        video::RemapRect(e_.Vga(), kBoxX, kBoxY, kBoxW, kBoxRows, e_.shade, DrawPage());
         if (portrait < 0) {
             e_.DrawTextShadow(x, kNameY, name, kNameColor, DrawPage());
         } else {
@@ -195,7 +195,7 @@ void Field::Say(const std::string& text) {
             }
         }
         OverlayBegin();
-        video::RemapRect(e_.Vga(), kBoxX, kBoxY, kBoxW, kBoxRows, shade_table_, DrawPage());
+        video::RemapRect(e_.Vga(), kBoxX, kBoxY, kBoxW, kBoxRows, e_.shade, DrawPage());
         if (portrait < 0) {
             e_.DrawTextShadow(0x1E, kNameY, name, kNameColor, DrawPage());
         } else {

@@ -17,8 +17,15 @@ public:
 
     static std::optional<GameState> Parse(std::vector<std::uint8_t> file);
 
+    // 세이브 파일로 만든다 (0x0001C57C). 끝의 검사 워드는 원본처럼 파일 시각(DOS 형식)의 하위 워드
+    // XOR 0x7F7F 로 쓴다. 원본 게임으로 옮겨 쓸 때 파일 시각이 맞으면 원본도 그대로 받아들인다.
+    std::vector<std::uint8_t> Serialize(std::uint16_t dos_time) const;
+    // 지금 시각의 DOS 형식 시각 (시 5비트, 분 6비트, 초/2 5비트)
+    static std::uint16_t DosTimeNow();
+
     // ---- 위치 ----
     std::string LocationNameRaw() const;   // +0x00, 0x50바이트 조합형 (0x0007D818)
+    void SetLocationNameRaw(const std::string& johab);  // 지명 표시(0x0001EB30)가 sprintf 로 넣는다
     std::uint32_t Area() const { return U32(0x5C); }       // 0x0007E03C
     std::uint32_t MapIndex() const { return U32(0x60); }   // 0x0007D7F8
     std::uint32_t ScrollX() const { return U32(0x64); }    // 0x0007D7FC
@@ -35,8 +42,13 @@ public:
     // 원본 코드를 그대로 옮기기 쉽도록, 원본의 전역 변수 주소(예: 돈 0x0007EA34, 동료 0x0007EB10 + n x 0x99)를
     // 파일 안의 위치로 바꿔 준다. 세이브에 없는 주소면 EngineError 를 던진다. 스크립트 변수는 Var 로 연다.
     std::uint8_t& Mem8(std::uint32_t addr);
+    std::uint8_t Mem8(std::uint32_t addr) const { return raw_[Offset(addr, 1)]; }
+    std::uint16_t Mem16(std::uint32_t addr) const;
+    void SetMem16(std::uint32_t addr, std::uint16_t value);
     std::int32_t Mem32(std::uint32_t addr) const;
     void SetMem32(std::uint32_t addr, std::int32_t value);
+    // addr 가 세이브 안에 있는지 (원본이 배열 밖을 읽는 곳을 흉내 낼 때 쓴다)
+    bool Contains(std::uint32_t addr) const;
 private:
     std::uint32_t U32(std::size_t o) const;
     std::size_t Offset(std::uint32_t addr, std::size_t bytes) const;

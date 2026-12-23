@@ -8,12 +8,14 @@
 
 ## 상태
 
-0단계(빌드 기반)입니다. 데스크톱과 Android에서 빈 화면이 뜨는 단계로, 아직 게임은 실행되지 않습니다. 진행 계획은 [docs/02-porting-plan.md](docs/02-porting-plan.md)를 보세요.
+5단계(메뉴와 세이브) 진행 중입니다. 타이틀, 새 게임의 첫 연출, 필드 이동과 대화·스크립트 사건, 필드 메뉴(상태, 아이템, 장비, 마법, 음량), 저장과 이어 하기가 동작합니다. 상점, 전투, 음악, 프롤로그·엔딩, 터치 조작은 아직 없습니다. 진행 계획은 [docs/02-porting-plan.md](docs/02-porting-plan.md)를 보세요.
 
 ## 문서
 
 - [docs/01-game-analysis.md](docs/01-game-analysis.md): 원본 게임 분석
 - [docs/02-porting-plan.md](docs/02-porting-plan.md): 포팅 계획
+- [docs/03-engine.md](docs/03-engine.md): 엔진 구조와 검증
+- [docs/formats/](docs/formats/README.md): 원본 파일 형식
 - [docs/BUILD.md](docs/BUILD.md): 빌드 방법과 자료 배치
 
 ## 라이선스

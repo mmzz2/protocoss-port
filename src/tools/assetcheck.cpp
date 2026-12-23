@@ -8,12 +8,20 @@
 //       타이틀에 키 입력을 넣어 메뉴 선택이 되는지 확인한다.
 //   protocoss-assetcheck title <원본 폴더> <출력.ppm> [귀선 수]
 //       타이틀 장면을 창 없이 돌려, 지정한 귀선 수가 지난 뒤의 화면을 PPM 으로 쓴다.
+//   protocoss-assetcheck saves <원본 폴더>
+//       START.DAT 와 SAVEn.DAT 를 읽어 다시 쓴 바이트가 원본과 같은지 본다.
+//   protocoss-assetcheck menu <원본 폴더> <세이브 칸> <출력 폴더> <쓰기 폴더> <키 목록>
+//       세이브를 불러와 필드에 들어간 뒤 키 목록대로 누른다. 's' 마다 화면을 PPM 으로 쓴다.
+//       세이브 칸이 -1 이면 타이틀부터 게임 흐름 전체를 돈다.
 //
 // 출력은 원본에서 나온 것이므로 work/ 아래에 둔다.
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include <algorithm>
 #include <array>
+#include <cctype>
+#include <cstring>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -30,8 +38,11 @@
 #include "core/formats/original_exe.h"
 #include "game/engine.h"
 #include "game/field.h"
+#include "game/game_main.h"
 #include "game/game_state.h"
+#include "game/menu.h"
 #include "game/menu_key.h"
+#include "game/save_store.h"
 #include "game/script_vm.h"
 #include "game/scenes/title.h"
 
@@ -523,6 +534,144 @@ int CommandNotice(const fs::GameData& data, const std::string& out_dir) {
     return shot == 3 ? 0 : 1;
 }
 
+// 원본 세이브를 읽어 그대로 다시 쓰면 같은 바이트가 나와야 한다 (검사 워드는 원본 값 그대로 넣는다).
+int CommandSaves(const fs::GameData& data) {
+    int failures = 0, checked = 0;
+    for (int i = -1; i < game::SaveStore::kSlots; ++i) {
+        const std::string name = i < 0 ? ".\\DATA\\start.dat" : ".\\DATA\\save" + std::to_string(i) + ".dat";
+        auto file = data.Read(name);
+        if (!file) {
+            continue;
+        }
+        ++checked;
+        const std::vector<std::uint8_t> original = *file;
+        auto state = game::GameState::Parse(std::move(*file));
+        if (!state || original.size() < game::kStateMinimumSize) {
+            std::printf("SAVES FAIL %s does not parse\n", name.c_str());
+            ++failures;
+            continue;
+        }
+        const std::size_t c = game::kStateMinimumSize - 2;
+        const auto check = static_cast<std::uint16_t>(original[c] | (original[c + 1] << 8));
+        const auto again = state->Serialize(check ^ 0x7F7F);
+        const bool same = again.size() == original.size() && std::equal(again.begin(), again.end(), original.begin());
+        std::printf("SAVES %s: %zu bytes, area %u map %u, %s\n", name.c_str(), original.size(), state->Area(),
+                    state->MapIndex(), same ? "same" : "DIFFERENT");
+        failures += same ? 0 : 1;
+    }
+    std::printf("saves: %d file(s), %d mismatch(es)\n", checked, failures);
+    return checked > 0 && failures == 0 ? 0 : 1;
+}
+
+// 세이브를 불러와 메뉴를 돌아본다. 키 목록은 쉼표로 나눈 낱말:
+//   up down left right enter esc space a : 그 키를 3귀선 누른다 (뒤에 20귀선 쉰다). down30 처럼 붙인 수만큼 누른다
+//   wN : N 귀선 쉰다,  s : 화면을 쓴다
+int CommandMenu(const fs::GameData& data, int slot, const std::string& out_dir, const std::string& save_dir,
+                const std::string& keys) {
+    video::Vga vga;
+    input::Keyboard keyboard;
+    audio::Mixer mixer;
+    system::RetraceClock clock;
+    clock.SetAutoAdvance(true);
+    std::vector<std::string> steps;
+    for (std::size_t p = 0; p <= keys.size();) {
+        const std::size_t q = keys.find(',', p);
+        steps.push_back(keys.substr(p, q == std::string::npos ? std::string::npos : q - p));
+        if (q == std::string::npos) break;
+        p = q + 1;
+    }
+    std::size_t step = 0;
+    std::uint64_t until = 0;
+    std::uint8_t held = 0;
+    int shot = 0;
+    bool started = false;
+    clock.SetPresenter([&] {
+        if (!started) return;
+        const auto r = clock.Retraces();
+        if (r < until) return;
+        if (held) {
+            keyboard.Release(held);
+            held = 0;
+            until = r + 20;
+            return;
+        }
+        if (step >= steps.size()) throw StopCapture{};
+        const std::string t = steps[step++];
+        struct Named { const char* first; std::uint8_t second; };
+        static const Named kKeys[] = {
+            {"up", input::scan::kUp},       {"down", input::scan::kDown}, {"left", input::scan::kLeft},
+            {"right", input::scan::kRight}, {"enter", input::scan::kEnter}, {"esc", input::scan::kEsc},
+            {"space", input::scan::kSpace}, {"a", 0x1E}};
+        for (const auto& k : kKeys) {
+            const std::size_t n = std::strlen(k.first);
+            if (t.compare(0, n, k.first) == 0 && (t.size() == n || std::isdigit(static_cast<unsigned char>(t[n])))) {
+                keyboard.Press(k.second);
+                held = k.second;
+                until = r + (t.size() > n ? static_cast<std::uint64_t>(std::atoi(t.c_str() + n)) : 3);  // "down30" = 30귀선
+                return;
+            }
+        }
+        if (!t.empty() && t[0] == 'w') {
+            until = r + static_cast<std::uint64_t>(std::atoi(t.c_str() + 1));
+        } else if (t == "s") {
+            std::vector<std::uint8_t> screen(320 * 200);
+            vga.CaptureVisible(screen.data());
+            char name[32];
+            std::snprintf(name, sizeof(name), "/menu_%02d.ppm", shot++);
+            WritePpm((out_dir + name).c_str(), screen, vga.Dac());
+        }
+    });
+    game::Engine engine(data, vga, keyboard, mixer, clock);
+    if (slot < 0) {
+        // 타이틀부터 게임 흐름 전체 (CONTINUE 확인용)
+        started = true;
+        try {
+            game::GameMain(engine, save_dir);
+        } catch (const StopCapture&) {
+        }
+        std::printf("MENU %d screen(s) from title\n", shot);
+        return 0;
+    }
+    engine.Init();
+    const game::SaveStore store(save_dir, &data);
+    auto file = store.Read(slot);
+    auto state = file ? game::GameState::Parse(std::move(*file)) : std::nullopt;
+    if (!state) {
+        std::printf("MENU FAIL save %d\n", slot);
+        return 1;
+    }
+    game::Field field(engine);
+    game::ScriptVm vm(engine, field, *state);
+    field.SetScript(&vm);
+    field.SetState(&*state);
+    game::Menu menu(engine, field, *state, store);
+    field.SetMenu([&] {
+        const int event = menu.Run();
+        if (event != -1) vm.Run(static_cast<std::uint16_t>(event));
+    });
+    clock.SetTickHook([&field] { field.OnTimerTick(); });
+    try {
+        vm.LoadArea(static_cast<int>(state->Area()));
+        game::FieldEntry entry;
+        entry.map = static_cast<int>(state->MapIndex());
+        entry.scroll_x = static_cast<int>(state->ScrollX());
+        entry.scroll_y = static_cast<int>(state->ScrollY());
+        entry.player_x = static_cast<int>(state->PlayerX());
+        entry.player_y = static_cast<int>(state->PlayerY());
+        entry.frame = state->Mem8(0x7E1FC);
+        entry.layer = state->Mem8(0x7E1FB);
+        entry.music = state->Var(4);
+        started = true;
+        field.Enter(entry);
+        while (true) field.Frame();
+    } catch (const StopCapture&) {
+    } catch (const game::QuitToTitle&) {
+        std::printf("MENU quit to title\n");
+    }
+    std::printf("MENU %d screen(s), area %d map %d\n", shot, field.Area(), field.MapIndex());
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -560,6 +709,14 @@ int main(int argc, char** argv) {
     }
     if (cmd == "notice" && argc >= 4) {
         return CommandNotice(data, argv[3]);
+    }
+    if (cmd == "saves") {
+        return CommandSaves(data);
+    }
+    if (cmd == "menu" && argc >= 7) {
+        std::string save_dir = argv[5];
+        if (!save_dir.empty() && save_dir.back() != '/') save_dir += '/';
+        return CommandMenu(data, std::atoi(argv[3]), argv[4], save_dir, argv[6]);
     }
     if (cmd == "maps") {
         return CommandMaps(data);

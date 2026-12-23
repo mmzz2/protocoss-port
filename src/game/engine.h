@@ -47,6 +47,11 @@ public:
     std::int32_t clean = kPageC;   // 0x0007E540: 깨끗한 배경을 보관하는 페이지
     std::int32_t scroll = 0;       // 0x0007E534: 가로 스크롤 (VRAM 바이트)
 
+    // 원본은 페이지 값에 스크롤을 더한 주소로 그린다
+    std::uint32_t DrawAt() const { return static_cast<std::uint32_t>(draw + scroll); }
+    std::uint32_t CleanAt() const { return static_cast<std::uint32_t>(clean + scroll); }
+    std::uint32_t ShownAt() const { return static_cast<std::uint32_t>(shown + scroll); }
+
     void ResetPages();                   // 0x000263A0
     void Flip();                         // 0x0002C2FC: 그리는 페이지와 보이는 페이지를 바꾸고 귀선을 기다린다
     void Delay(int ticks) { clock_.DelayTicks(ticks); }  // 0x00010660
@@ -63,6 +68,20 @@ public:
     // ---- 현재 이미지 묶음 (0x00071630, 0x00071634) ----
     void LoadImageBank(const std::string& name);  // 0x00028508: .\GRP\<name>
     void DrawImage(int x, int y, std::size_t index, std::uint32_t page);  // 0x0002D11A 로 그린다
+    void DrawImageShaded(int x, int y, std::size_t index, std::uint32_t page);  // 0x0002CF03 (색을 shade 로 바꿔)
+    void ShadeImage(int x, int y, std::size_t index, std::uint32_t page);       // 0x0002D040 (그림 모양 그늘)
+    // 현재 묶음의 숫자·영문 그림으로 쓴다 (0x0002887C). '0'~'9' 는 그림 0x11~ (폭 8), 영문은 0x1B~ (폭 9).
+    // shaded 면 shade 표로 바꿔 그린다 (흐린 숫자). 그 밖의 글자는 앞 글자 그림을 제자리에 다시 그린다.
+    void DrawDigits(int x, int y, const std::string& text, std::uint32_t page, bool shaded = false);
+    // 오른쪽 끝을 x 에 맞춘다: x - 글자 수 x 8 에서 시작 (0x00028834)
+    void DrawDigitsRight(int x, int y, const std::string& text, std::uint32_t page, bool shaded = false);
+    // 페이지 하나(0x4FC0바이트 x 4플레인)를 한 색으로 채운다 (0x0002CD51)
+    void FillPage(std::uint8_t color, std::uint32_t page);
+
+    // ---- 색 변환표 (타일셋 끝의 0x800바이트 = 8개, 0x0007F240) ----
+    const std::uint8_t* shade_tables = nullptr;  // 지역을 불러올 때 필드가 넣는다
+    const std::uint8_t* shade = nullptr;         // 0x00071658: 지금 쓰는 표
+    void SelectShade(int n);                     // 0x0002C184
 
     // Watcom C 런타임의 rand() 와 같은 난수 (0x00067F1F)
     int Rand();
@@ -82,12 +101,25 @@ public:
 
     // ---- 초상화 COMMON.IMG (0x00071598, 0x0007159C) ----
     void DrawPortrait(int x, int y, int index, std::uint32_t page);
+    void DrawPortraitShaded(int x, int y, int index, std::uint32_t page);  // 0x0002CF03
+
+    // MAGIC.LST 레코드 (0x0007150C, 89바이트)
+    const std::uint8_t* MagicRecord(int index) const;
 
     // 키 상태표의 몇 칸을 지운다 (0x000284B8): Esc, Ctrl, 엔터, 스페이스, 숫자패드 방향(0x48/0x4B/0x4D/0x50)
     void ClearKeys();
 
     // ---- 효과음 (0x0007F1B0, 재생 0x0002B6F0) ----
     void PlaySfx(int index);
+
+    // ---- 음량 ----
+    // 메뉴의 음량 단계 (0x0007B868: [0] 음악, [1] 효과음, 0~6). 세이브의 변수 298, 299 로 오간다.
+    std::array<std::uint16_t, 2> volume_level{6, 6};
+    int music_volume = 127;  // 0x00071644 (0~127)
+    int sfx_volume = 64;     // 0x00071648 (0~64)
+    void ApplyVolumeLevels();  // 단계 -> 음량 (표 0x00071524 / 0x0007152B)
+    // 음악 음량 (0x00066368). 음악은 7단계에서 옮긴다. 지금은 값만 기억한다.
+    void SetMusicVolume(int volume) { music_output_volume_ = volume; }
 
     video::Vga& Vga() { return vga_; }
     input::Keyboard& Keyboard() { return keyboard_; }
@@ -110,7 +142,8 @@ private:
     std::optional<formats::Font> font_;
     std::optional<formats::ImageBank> common_;
     std::optional<formats::LeImage> original_exe_;
-    std::vector<std::uint8_t> items_, weapons_;
+    std::vector<std::uint8_t> items_, weapons_, magic_;
+    int music_output_volume_ = 127;
     std::array<audio::Pcm, 16> sfx_{};
     std::uint32_t rand_state_ = 1;
 };

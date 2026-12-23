@@ -38,7 +38,11 @@ void Vga::CaptureVisible(std::uint8_t* out) const {
     }
 }
 
-void DrawPlanarSprite(Vga& vga, int x, int y, const std::uint8_t* data, std::uint32_t page) {
+namespace {
+
+// 플레인별 열 RLE 를 따라가며 칠할 픽셀마다 put(VRAM 칸, 그림 픽셀)을 부른다 (0x0002D11A 의 순서)
+template <typename Put>
+void WalkPlanarSprite(int x, int y, const std::uint8_t* data, std::uint32_t page, Put put) {
     std::uint32_t plane_base = static_cast<std::uint32_t>(y) * kRowBytes + page + (static_cast<std::uint32_t>(x) >> 2);
     int plane = x & 3;
     for (int k = 0; k < 4; ++k) {
@@ -54,7 +58,7 @@ void DrawPlanarSprite(Vga& vga, int x, int y, const std::uint8_t* data, std::uin
                 offset += static_cast<std::uint32_t>(*data++) * kRowBytes;  // 건너뛸 줄
                 int count = *data++;
                 while (count-- > 0) {
-                    vga.At(column_address + offset, plane) = *data++;
+                    put(column_address + offset, plane, *data++);
                     offset += kRowBytes;
                 }
             } while (--spans & 0xFF);
@@ -66,6 +70,27 @@ void DrawPlanarSprite(Vga& vga, int x, int y, const std::uint8_t* data, std::uin
             ++plane_base;
         }
     }
+}
+
+}  // namespace
+
+void DrawPlanarSprite(Vga& vga, int x, int y, const std::uint8_t* data, std::uint32_t page) {
+    WalkPlanarSprite(x, y, data, page,
+                     [&](std::uint32_t a, int plane, std::uint8_t c) { vga.At(a, plane) = c; });
+}
+
+void DrawPlanarSpriteRemapped(Vga& vga, int x, int y, const std::uint8_t* data, const std::uint8_t* table,
+                              std::uint32_t page) {
+    WalkPlanarSprite(x, y, data, page,
+                     [&](std::uint32_t a, int plane, std::uint8_t c) { vga.At(a, plane) = table[c]; });
+}
+
+void ShadePlanarSprite(Vga& vga, int x, int y, const std::uint8_t* data, const std::uint8_t* table,
+                       std::uint32_t page) {
+    WalkPlanarSprite(x, y, data, page, [&](std::uint32_t a, int plane, std::uint8_t) {
+        std::uint8_t& dst = vga.At(a, plane);
+        dst = table[dst];
+    });
 }
 
 void DrawTile8(Vga& vga, int x, int y, const std::uint8_t* tile, std::uint32_t page) {

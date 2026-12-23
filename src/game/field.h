@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -72,14 +73,36 @@ public:
     // ---- 장면 효과 (field_events.cpp) ----
     void GainNotice(int index, int amount, int kind);  // 0x00012924 (스크립트 0x11)
     void SwapTilesAround();                             // 0x00012720 (스크립트 0x0F)
+    void Door(int keep_blocked);                        // 0x00011CDC (스크립트 0x0A)
 
     // ---- 대화창 (field_dialogue.cpp) ----
     void Say(const std::string& johab);   // 0x0001F8B0 (스크립트 0x03)
     void OpenTextBox();                    // 0x000133E0 (스크립트 0x19)
     void CloseTextBox();                   // 0x000132A4 (스크립트 0x18)
 
-    // ---- 메인 루프 한 바퀴 (0x00013148). 엔터(메뉴)는 아직 없다 ----
+    // ---- 메인 루프 한 바퀴 (0x00013148) ----
     void Frame();
+    // 엔터를 눌렀을 때 부르는 메뉴 (game_main 이 넣는다, 0x00018DCC)
+    void SetMenu(std::function<void()> menu) { menu_ = std::move(menu); }
+
+    // ---- 메뉴가 쓰는 것 (menu*.cpp) ----
+    // 세이브 직전에 필드 전역값을 상태에 넣는다 (0x0001C57C 가 전역에서 바로 쓰는 칸들)
+    void StoreToState();
+    int Speed() const { return speed_; }          // 0x0007E510
+    void SetSpeed(int speed) { speed_ = speed; }
+    void SetActive(bool on) { active_ = on; }     // 0x0007FD4C
+    // 타이머가 4틱마다 세우는 플래그 (0x0007E044). 메뉴의 인물 걸음 그림이 쓴다.
+    bool TakeTileTick();
+    // 주인공이 바라보는 칸에 조사 플래그(+2 의 0x04)가 있는지 (0x00016E78)
+    bool FacingInspectCell() const;
+    void DrawRowAt(int x, int y, int tile_x, int tile_y, std::uint32_t page) { DrawRow(x, y, tile_x, tile_y, page); }
+    void DrawSpritesNow() { DrawSprites(); }
+    void SetRestoreTarget(std::uint32_t page) { restore_to_ = page; }  // 0x0007E520
+    formats::ImageBank PeopleSet(int index) { return LoadPeopleSet(index); }  // 0x00023778
+    // 무작위 전투까지 걸음 (6단계에서 쓴다): 0x0007E042, 지도마다의 기준 0x00071570, 퇴치 향 0x00071576
+    int encounter_steps = 0;
+    int encounter_base = 0;
+    int encounter_ward = 0;
 
     // 타이머 인터럽트의 필드 부분 (0x0002BE54). BIOS 틱마다 부른다.
     void OnTimerTick();
@@ -201,7 +224,6 @@ private:
     std::vector<Person> people_;
     struct Trigger { int x1, y1, x2, y2, param; };  // 0x000715A0 (0x14바이트)
     std::vector<Trigger> triggers_;
-    const std::uint8_t* shade_table_ = nullptr;  // 0x00071658
 
     // 스크롤
     int scroll_x_ = 0, scroll_y_ = 0;            // 0x0007D7FC, 0x0007D800
@@ -252,6 +274,7 @@ private:
     std::array<PaletteCycle, 2> cycles_{};
 
     int music_ = -1;  // 0x0007E2A8
+    std::function<void()> menu_;
     bool tile_animation_ = true;  // 검증용
 };
 

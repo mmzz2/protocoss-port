@@ -22,7 +22,6 @@ struct PendingOp {
 constexpr PendingOp kPending[] = {
     {0x06, "op06", "ww"},
     {0x07, "run_external", ""},
-    {0x0A, "door", "w"},
     {0x0B, "magic_shop", "w"},
     {0x0C, "hotel", "w"},
     {0x10, "shop", "ww"},
@@ -252,6 +251,9 @@ bool ScriptVm::Step() {
         }
         case 0x0F:
             field_.SwapTilesAround();
+            return true;
+        case 0x0A:
+            field_.Door(Word());
             return true;
         case 0x11: {
             const std::uint16_t index = Word();

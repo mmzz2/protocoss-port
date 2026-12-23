@@ -66,7 +66,7 @@ void Field::GainNotice(int index, int amount, int kind) {
 
     auto frame = [&](int x, int text_y, int icon_y, bool sliding_out) {
         OverlayBegin();
-        video::RemapRect(e_.Vga(), 0x10, 0x96, 0x140, 0x28, shade_table_, DrawPage());
+        video::RemapRect(e_.Vga(), 0x10, 0x96, 0x140, 0x28, e_.shade, DrawPage());
         e_.DrawText(x, text_y, message, 0xFF, DrawPage());
         if (icon_y >= 0) {
             for (int i = 0; i < amount; ++i) {
@@ -126,6 +126,67 @@ void Field::SwapTilesAround() {
     e_.PlaySfx(1);
     RestoreSprites();
     video::CopyRectWrapSource(e_.Vga(), (ix - scroll_x_) * 8 + 0x10, (iy - scroll_y_) * 8 + 0x10, 0x18, 0x10, DrawPage(),
+                              static_cast<std::uint32_t>(e_.clean + e_.scroll));
+}
+
+// 0x00011CDC: 바라보는 문을 연다. keep_blocked 가 0 이면 문간 한 줄의 막힘 비트를 지운다.
+// 원본은 위·아래를 볼 때만 정의된 동작을 한다 (오른쪽·왼쪽이면 지역 변수가 정해지지 않은 채 진행된다).
+void Field::Door(int keep_blocked) {
+    const int ix = (player_x_ >> 3) + scroll_x_;
+    const int iy = (player_y_ >> 3) + scroll_y_;
+    auto clear = [&](int idx, int byte, std::uint8_t mask) {
+        if (idx >= 0 && idx < static_cast<int>(cells_.size())) {
+            cells_[static_cast<std::size_t>(idx)] &= ~(static_cast<std::uint32_t>(mask) << (8 * byte));
+        }
+    };
+    int edge = 0, left = ix - 2, top = 0;
+    if (frame_ < 4) {
+        const int a = ix - 1 + Row(iy - 1);
+        clear(a, 2, 0x08);
+        clear(a - 2 * width_, 2, 0x08);
+        edge = a;
+        frame_ = 0;
+        top = iy - 3;
+    } else if (frame_ >= 8 && frame_ < 12) {
+        const int a = ix - 1 + Row(iy + 1);
+        clear(a, 2, 0x08);
+        clear(a + 2 * width_, 2, 0x08);
+        edge = a + 2 * width_;
+        frame_ = 8;
+        top = iy + 1;
+    } else {
+        return;
+    }
+    dir_ = 0;
+    if (keep_blocked == 0) {
+        for (int i = 0, idx = edge - 1; i < 3; ++i, ++idx) {
+            clear(idx, 1, 0x10);
+            clear(idx, 2, 0x20);
+            clear(idx, 3, 0x01);
+        }
+    }
+    int y = (top - scroll_y_) * 8 + 0x10;
+    for (int row = 0; row < 3; ++row, y += 8) {
+        int idx = left + Row(top + row);
+        int x = (left - scroll_x_) * 8 + 0x10;
+        for (int col = 0; col < 3; ++col, ++idx, x += 8) {
+            if (idx < 0 || idx >= static_cast<int>(cells_.size())) {
+                continue;
+            }
+            std::uint32_t& cell = cells_[static_cast<std::size_t>(idx)];
+            const std::uint16_t next = tileset_->attr_b[(cell & 0xFFF) % formats::Tileset::kTiles];
+            cell = (cell & 0xFFFFF000u) | (next & 0xFFFu);
+            if ((next & 0xFFF) < formats::Tileset::kTiles) {
+                video::DrawMaskedTile8(e_.Vga(), x, y, tileset_->Tile(next & 0xFFF), DrawPage());
+            }
+            video::CopyRectWrapDest(e_.Vga(), x, y, 8, 8, static_cast<std::uint32_t>(e_.clean + e_.scroll), DrawPage());
+        }
+    }
+    DrawSprites();
+    e_.Flip();
+    e_.PlaySfx(0);
+    RestoreSprites();
+    video::CopyRectWrapSource(e_.Vga(), (left - scroll_x_) * 8 + 0x10, (top - scroll_y_) * 8 + 0x10, 0x18, 0x18, DrawPage(),
                               static_cast<std::uint32_t>(e_.clean + e_.scroll));
 }
 

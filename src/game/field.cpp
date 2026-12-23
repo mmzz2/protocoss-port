@@ -121,7 +121,8 @@ void Field::LoadMap(int map) {
         throw EngineError("broken tileset " + std::to_string(ts));
     }
     e_.SetTargetPalette(tileset_->palette.data());  // 0x0007FA40
-    shade_table_ = tileset_->extra.data() + 4 * 256;  // 0x0002C184(4)
+    e_.shade_tables = tileset_->extra.data();  // 0x0007F240
+    e_.SelectShade(4);
     SetupPaletteCycles();
     animated_.clear();
     // 아직 없음: 무작위 전투 맵(BAT, 0x0001E100), 지역 효과음
@@ -198,6 +199,20 @@ void Field::OnTimerTick() {
     }
     if (timer_ % 60 == 0) {
         tick_wander_ = true;
+    }
+    // 게임 시계 (0x0007B86C 시, 0x0007B874 분, 0x0007B864 초): 18틱마다 1초
+    if (state_ && timer_ % 18 == 0) {
+        std::int32_t sec = state_->Mem32(0x7B864) + 1;
+        if (sec > 59) {
+            sec = 0;
+            std::int32_t min = state_->Mem32(0x7B874) + 1;
+            if (min > 59) {
+                min = 0;
+                state_->SetMem32(0x7B86C, state_->Mem32(0x7B86C) + 1);
+            }
+            state_->SetMem32(0x7B874, min);
+        }
+        state_->SetMem32(0x7B864, sec);
     }
     if (!active_) {
         return;
@@ -371,13 +386,16 @@ void Field::MoveTo(const FieldEntry& entry) {
 
 // 지역 이름: 그늘진 띠 위로 오른쪽에서 미끄러져 들어와 가운데 서고, 키를 누르면 왼쪽으로 빠진다 (0x0001EB30).
 void Field::ShowLocationName(const std::string& johab) {
+    if (state_) {
+        state_->SetLocationNameRaw(johab);  // sprintf(0x0007D818, "%s", name)
+    }
     const int length = static_cast<int>(johab.size());
     const int center = 0xAF - length * 4;
     auto frame = [&](int x) {
         UpdatePeople();
         UpdateTileAnimation();
         DrawCurrent();
-        video::RemapRect(e_.Vga(), 0x10, 0x14, 0x140, 0x14, shade_table_, e_.draw + e_.scroll);
+        video::RemapRect(e_.Vga(), 0x10, 0x14, 0x140, 0x14, e_.shade, e_.draw + e_.scroll);
         e_.DrawText(x, 0x17, johab, 0xFF, e_.draw + e_.scroll);
         e_.Flip();
         RestoreCurrent();

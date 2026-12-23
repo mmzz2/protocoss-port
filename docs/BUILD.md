@@ -110,7 +110,7 @@ keyPassword=...
 | `tools/run_reference.py` | 원본을 DOSBox-X로 실행한다 (레퍼런스) |
 | `tools/dump_assets.py` | 원본 그래픽·글꼴·표를 PNG/JSON으로 내보내고 디코딩 실패를 보고한다 (`work/extracted/assets/`) |
 | `tools/check_font_tables.py` | 한글 조합 규칙을 원본 실행 파일의 표와 대조한다 |
-| `tools/verify_engine.py` | C++ 엔진을 Python 디코더와 원본 스크린샷에 대조한다 ([03-engine.md](03-engine.md#10-검증)). 데스크톱 빌드가 먼저 필요하다 |
+| `tools/verify_engine.py` | C++ 엔진을 Python 디코더와 원본 스크린샷에 대조한다 ([03-engine.md](03-engine.md#11-검증)). 데스크톱 빌드가 먼저 필요하다 |
 
 ### 4.1 Ghidra
 

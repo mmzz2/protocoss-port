@@ -2,9 +2,13 @@
 
 #include <SDL3/SDL.h>
 
+#include <optional>
+
 #include "game/engine.h"
 #include "game/field.h"
 #include "game/game_state.h"
+#include "game/menu.h"
+#include "game/save_store.h"
 #include "game/scenes/title.h"
 #include "game/script_vm.h"
 
@@ -12,8 +16,59 @@ namespace protocoss::game {
 
 namespace {
 
+// 세이브에서 읽은 음량 단계 (변수 298, 299) 를 적용한다 (0x0001BB74 의 끝)
+void ApplySavedVolume(Engine& engine, const GameState& state) {
+    engine.volume_level[0] = static_cast<std::uint16_t>(state.Var(298) > 6 ? 6 : state.Var(298));
+    engine.volume_level[1] = static_cast<std::uint16_t>(state.Var(299) > 6 ? 6 : state.Var(299));
+    engine.ApplyVolumeLevels();
+    engine.SetMusicVolume(engine.music_volume);
+}
+
+// 필드에 들어가 메인 루프를 돈다 (0x00013148). 메뉴의 끝내기로 QuitToTitle 이 나오면 돌아간다.
+void Play(Engine& engine, const SaveStore& store, GameState& state, bool loaded) {
+    Field field(engine);
+    ScriptVm vm(engine, field, state);
+    field.SetScript(&vm);
+    field.SetState(&state);
+    Menu menu(engine, field, state, store);
+    field.SetMenu([&] {
+        const int event = menu.Run();
+        if (event != -1) {
+            vm.Run(static_cast<std::uint16_t>(event));  // 0x00025304
+        }
+    });
+    engine.Clock().SetTickHook([&field] { field.OnTimerTick(); });
+    struct ClearHook {
+        Engine& e;
+        ~ClearHook() { e.Clock().SetTickHook(nullptr); }
+    } clear_hook{engine};
+
+    if (loaded) {
+        // CONTINUE (0x000103C4): 지역을 읽고 세이브의 자리로 들어간다
+        vm.LoadArea(static_cast<int>(state.Area()));
+        FieldEntry entry;
+        entry.map = static_cast<int>(state.MapIndex());
+        entry.scroll_x = static_cast<int>(state.ScrollX());
+        entry.scroll_y = static_cast<int>(state.ScrollY());
+        entry.player_x = static_cast<int>(state.PlayerX());
+        entry.player_y = static_cast<int>(state.PlayerY());
+        entry.frame = state.Mem8(0x7E1FC);
+        entry.layer = state.Mem8(0x7E1FB);
+        entry.music = state.Var(4);  // 0x0007E2A8
+        field.Enter(entry);
+    } else {
+        vm.LoadArea(0);
+        state.Var(0) = 0;
+        vm.Run(0);
+    }
+    SDL_Log("field: area %d map %d", field.Area(), field.MapIndex());
+    while (true) {
+        field.Frame();
+    }
+}
+
 // NEW START (원본 main 0x000103C4 의 해당 부분)
-void NewGame(Engine& engine) {
+void NewGame(Engine& engine, const SaveStore& store) {
     // 64단계에 걸쳐 BIOS 틱마다 한 단계씩 어두워진다.
     for (int step = 64; step >= 0; --step) {
         engine.SetDacFraction(step, 64);
@@ -29,40 +84,42 @@ void NewGame(Engine& engine) {
     if (!state) {
         throw EngineError("broken START.DAT");
     }
-    Field field(engine);
-    ScriptVm vm(engine, field, *state);
-    field.SetScript(&vm);
-    field.SetState(&*state);
-    engine.Clock().SetTickHook([&field] { field.OnTimerTick(); });
-    struct ClearHook {
-        Engine& e;
-        ~ClearHook() { e.Clock().SetTickHook(nullptr); }
-    } clear_hook{engine};
+    ApplySavedVolume(engine, *state);
+    Play(engine, store, *state, false);
+}
 
-    vm.LoadArea(0);
-    state->Var(0) = 0;
-    vm.Run(0);
-
-    // 메인 루프 (0x00013148). 원본은 여기서 끝나지 않는다. 메뉴(5단계)가 생기기 전까지는
-    // Esc 를 누르면 (원본에 없는 동작으로) 타이틀로 돌아간다.
-    SDL_Log("field: area %d map %d (Esc returns to title until the menu is ported)", field.Area(),
-            field.MapIndex());
-    while (!engine.Keyboard().Take(input::scan::kEsc)) {
-        field.Frame();
+// CONTINUE: 세이브 칸 화면 (0x0001D0A4(1)). 취소하면 false.
+bool Continue(Engine& engine, const SaveStore& store) {
+    const int slot = SaveSlotScreen(engine, store, true, {});
+    if (slot < 0) {
+        return false;
     }
+    auto file = store.Read(slot);
+    auto state = file ? GameState::Parse(std::move(*file)) : std::nullopt;
+    if (!state) {
+        SDL_Log("continue: save %d is broken", slot);
+        return false;
+    }
+    ApplySavedVolume(engine, *state);
+    Play(engine, store, *state, true);
+    return true;
 }
 
 }  // namespace
 
-void GameMain(Engine& engine) {
+void GameMain(Engine& engine, const std::string& save_dir) {
     engine.Init();
+    const SaveStore store(save_dir, &engine.Data());
+    SDL_Log("saves: %s", save_dir.empty() ? "(none, read only)" : save_dir.c_str());
     while (true) {
-        const TitleChoice choice = RunTitle(engine);
-        if (choice == TitleChoice::kNewStart) {
-            NewGame(engine);
-        } else {
-            // 원본은 불러오기 메뉴(0x0001D0A4)로 간다. 5단계에서 옮긴다.
-            SDL_Log("title: continue is not implemented yet, back to title");
+        try {
+            if (RunTitle(engine) == TitleChoice::kNewStart) {
+                NewGame(engine, store);
+            } else {
+                Continue(engine, store);
+            }
+        } catch (const QuitToTitle&) {
+            SDL_Log("menu: quit, back to title");
         }
     }
 }

@@ -10,6 +10,8 @@
 2. 그림·VIS·한글 글리프를 양쪽에서 디코딩해 CRC32 를 비교한다.
 2. 타이틀 장면을 창 없이 돌린 화면을 원본 DOSBox 스크린샷과 픽셀 단위로 비교한다.
    (레퍼런스 기본값: 원본 폴더의 DosBox/protocos_000.png. 없으면 건너뛴다)
+3. START.DAT 와 SAVEn.DAT 를 읽어 다시 쓴 바이트가 같은지, 불러온 직후 메뉴에서 저장한 파일이
+   게임 시계와 검사 워드 말고는 불러온 파일과 같은지 본다.
 원본 데이터가 필요하다. 출력 이미지는 work/verify/ 에 쓴다.
 """
 import argparse
@@ -215,6 +217,43 @@ def compare_title(exe, game, reference):
     return count == 0
 
 
+def check_saves(exe, game):
+    """원본 세이브를 읽고 다시 쓴 바이트가 같은지 (검사 워드는 원본 값)."""
+    r = subprocess.run([str(exe), "saves", str(game)], capture_output=True, text=True)
+    print(r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "saves: no output")
+    return r.returncode == 0
+
+
+def check_menu_save(exe, game):
+    """SAVE0 을 불러와 곧바로 메뉴의 저장 칸 4번에 저장한다. 바뀌어도 되는 곳은 게임 시계(+0x50~+0x5B)와
+    끝의 검사 워드뿐이다. 화면은 work/verify/menu/ 에 남긴다."""
+    original = find(game, "DATA/SAVE0.DAT")
+    if original is None:
+        print("menu save: no SAVE0.DAT, skipped")
+        return True
+    out_dir = REPO / "work" / "verify" / "menu"
+    save_dir = REPO / "work" / "verify" / "menu-saves"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    save_dir.mkdir(parents=True, exist_ok=True)
+    written = save_dir / "save3.dat"
+    if written.exists():
+        written.unlink()
+    # 지역 이름 -> 메뉴 열기 -> 커서(3)를 저장(0)으로 -> 4번 칸 -> 저장 -> 닫기
+    keys = "w400,a,w200,enter,w200,up,up,up,w40,s,enter,w100,down,down,down,w30,s,enter,w100,s,esc,w200,esc,w200,s"
+    r = subprocess.run([str(exe), "menu", str(game), "0", str(out_dir), str(save_dir), keys],
+                       capture_output=True, text=True)
+    if r.returncode != 0 or not written.exists():
+        print("menu save: FAILED (no file written)")
+        return False
+    a, b = original.read_bytes(), written.read_bytes()
+    allowed = set(range(0x50, 0x5C)) | {len(a) - 2, len(a) - 1}
+    bad = [i for i in range(min(len(a), len(b))) if a[i] != b[i] and i not in allowed]
+    same = len(a) == len(b) and not bad
+    print(f"menu save: {len(b)} bytes, " + ("same apart from clock and check word" if same
+                                             else f"DIFFERENT at {[hex(i) for i in bad[:8]]}"))
+    return same
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--exe", type=Path,
@@ -236,6 +275,8 @@ def main():
     ok = compare_newgame(args.exe, args.game) and ok
     ok = check_walk(args.exe, args.game) and ok
     ok = compare_title(args.exe, args.game, reference) and ok
+    ok = check_saves(args.exe, args.game) and ok
+    ok = check_menu_save(args.exe, args.game) and ok
     print("OK" if ok else "FAILED")
     sys.exit(0 if ok else 1)
 
