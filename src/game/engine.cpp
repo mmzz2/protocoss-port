@@ -35,6 +35,14 @@ void Engine::Init() {
         throw EngineError("broken HANGUL.FNT / ENGLISH.FNT");
     }
 
+    common_ = formats::ImageBank::FromCounted(ReadOrThrow(".\\GRP\\COMMON.IMG"));  // 0x000234F4
+    if (!common_) {
+        throw EngineError("broken COMMON.IMG");
+    }
+
+    items_ = ReadOrThrow(".\\DATA\\ITEM.LST");      // 0x00012DC4
+    weapons_ = ReadOrThrow(".\\DATA\\WEAPON.LST");
+
     // 공용 효과음 16개 (0x0002B560: .\S&W\E%04d.EFF)
     for (int i = 0; i < static_cast<int>(sfx_.size()); ++i) {
         char name[32];
@@ -131,6 +139,7 @@ void Engine::DrawText(int x, int y, const std::string& johab, std::uint8_t color
         const auto c = static_cast<std::uint8_t>(johab[i]);
         if (c < 0x80) {
             if (c == '/') {
+                ++i;  // 원본은 다음 글자('N' 등)를 건너뛴다
                 y += 16;
                 x = start_x;
                 continue;
@@ -158,6 +167,75 @@ void Engine::DrawText(int x, int y, const std::string& johab, std::uint8_t color
 int Engine::Rand() {
     rand_state_ = rand_state_ * 1103515245u + 12345u;
     return static_cast<int>((rand_state_ >> 16) & 0x7FFF);
+}
+
+void Engine::DrawTextShadow(int x, int y, const std::string& johab, std::uint8_t color, std::uint32_t page) {
+    // 원본은 글자마다 그림자와 본 글자를 번갈아 그린다. 겹치는 부분이 없으므로 순서만 지키면 결과가 같다.
+    const int start_x = x;
+    for (std::size_t i = 0; i < johab.size(); ++i) {
+        const auto c = static_cast<std::uint8_t>(johab[i]);
+        if (c < 0x80) {
+            if (c == '/') {
+                ++i;  // 다음 글자('N' 등)를 건너뛴다
+                y += 16;
+                x = start_x;
+                continue;
+            }
+            if (x >= 0) {
+                video::DrawGlyph(vga_, x + 1, y + 1, font_->Ascii(c), 8, 0, page);
+                video::DrawGlyph(vga_, x, y, font_->Ascii(c), 8, color, page);
+            }
+            x += 8;
+        } else {
+            if (i + 1 >= johab.size()) {
+                break;
+            }
+            const auto glyph = font_->Hangul(c, static_cast<std::uint8_t>(johab[++i]));
+            if (x >= 0) {
+                video::DrawGlyph(vga_, x + 1, y + 1, glyph.data(), 16, 0, page);
+                video::DrawGlyph(vga_, x, y, glyph.data(), 16, color, page);
+            }
+            x += 16;
+        }
+        if (x > 0x14F) {
+            return;
+        }
+    }
+}
+
+void Engine::DrawPortrait(int x, int y, int index, std::uint32_t page) {
+    if (common_ && index >= 0 && static_cast<std::size_t>(index) < common_->Count()) {
+        video::DrawPlanarSprite(vga_, x, y, common_->Item(static_cast<std::size_t>(index)), page);
+    }
+}
+
+std::string Engine::OriginalString(std::uint32_t addr) {
+    if (!original_exe_) {
+        auto exe = formats::ExtractArchiveEntry(ReadOrThrow("PROTOCOS.FNT"), "PROTOCOS.EXE");
+        auto image = exe ? formats::LeImage::Parse(std::move(*exe)) : std::nullopt;
+        if (!image) {
+            throw EngineError("cannot read PROTOCOS.EXE from PROTOCOS.FNT");
+        }
+        original_exe_ = std::move(image);
+    }
+    return original_exe_->String(addr);
+}
+
+const std::uint8_t* Engine::ItemRecord(int index) const {
+    const std::size_t o = static_cast<std::size_t>(index) * 58;
+    return o + 58 <= items_.size() ? items_.data() + o : nullptr;
+}
+
+const std::uint8_t* Engine::WeaponRecord(int index) const {
+    const std::size_t o = static_cast<std::size_t>(index) * 84;
+    return o + 84 <= weapons_.size() ? weapons_.data() + o : nullptr;
+}
+
+void Engine::ClearKeys() {
+    static constexpr std::uint8_t kCodes[] = {0x01, 0x4D, 0x4B, 0x48, 0x50, 0x1C, 0x39, 0x1D};
+    for (std::uint8_t code : kCodes) {
+        keyboard_.Take(code);
+    }
 }
 
 void Engine::PlaySfx(int index) {

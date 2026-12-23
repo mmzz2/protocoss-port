@@ -20,16 +20,13 @@ struct PendingOp {
     const char* form;
 };
 constexpr PendingOp kPending[] = {
-    {0x00, "auto_anim", "www"},       {0x03, "say", "s"},
-    {0x04, "check_orbs", ""},         {0x05, "check_k", ""},
-    {0x06, "op06", "ww"},             {0x07, "run_external", ""},
-    {0x0A, "op0a", "w"},              {0x0B, "magic_shop", "w"},
-    {0x0C, "hotel", "w"},             {0x0D, "op0d", "w"},
-    {0x0E, "load_summon_skill", "ww"}, {0x0F, "op0f", ""},
-    {0x10, "shop", "ww"},             {0x11, "op11", "www"},
-    {0x13, "op13", "w"},              {0x14, "op14", "w"},
-    {0x18, "op18", ""},
-    {0x19, "op19", ""},               {0x1A, "play_vis", "swww"},
+    {0x06, "op06", "ww"},
+    {0x07, "run_external", ""},
+    {0x0A, "door", "w"},
+    {0x0B, "magic_shop", "w"},
+    {0x0C, "hotel", "w"},
+    {0x10, "shop", "ww"},
+    {0x1A, "play_vis", "swww"},
     {0x1B, "panorama", ""},
 };
 
@@ -69,6 +66,108 @@ void ScriptVm::SkipString() {
 void ScriptVm::Unimplemented(std::uint8_t op, const char* name) {
     if (reported_.insert(op).second) {
         SDL_Log("script: opcode %02X (%s) not implemented yet, skipped", op, name);
+    }
+}
+
+// 동료 레코드 (0x0007EB10 + n x 0x99) 안의 위치
+namespace {
+constexpr std::uint32_t kParty = 0x7EB10;
+constexpr std::uint32_t kPartyStride = 0x99;
+}  // namespace
+
+// 0x0001255C: 동료 n 이 들어온다. 이미 있거나 다섯 명이 넘으면 원본은 오류로 멈춘다.
+void ScriptVm::JoinParty(int n) {
+    int members = 0;
+    for (int i = 0; i < 11; ++i) {
+        members += state_.Mem8(kParty + kPartyStride * static_cast<std::uint32_t>(i) + 0x0A) == 1;
+    }
+    const std::uint32_t base = kParty + kPartyStride * static_cast<std::uint32_t>(n);
+    if (members > 4 || n > 10 || state_.Mem8(base + 0x0A) == 1) {
+        throw EngineError("script: cannot add party member " + std::to_string(n));
+    }
+    state_.Mem8(base + 0x0A) = 1;
+    state_.Mem8(base + 0x87) = 1;
+    state_.Mem8(base + 0x0F) = state_.Mem8(base + 0x11);  // 체력 = 최대 체력 (u16)
+    state_.Mem8(base + 0x10) = state_.Mem8(base + 0x12);
+    state_.Mem8(base + 0x13) = state_.Mem8(base + 0x15);  // 마력 = 최대 마력
+    state_.Mem8(base + 0x14) = state_.Mem8(base + 0x16);
+    const std::uint8_t k = state_.Mem8(base + 0x32);
+    if (k != 0) {
+        state_.Mem8(base + 0x6E + k) = state_.Mem8(base + 0x7A + k);
+    }
+}
+
+// 0x00012F4C: 동료 n 이 떠난다. 장착한 구슬(번호 0xA3 이상)은 소지품으로 돌려놓는다.
+void ScriptVm::LeaveParty(int n) {
+    const std::uint32_t base = kParty + kPartyStride * static_cast<std::uint32_t>(n);
+    if (n == 0 || state_.Mem8(base + 0x0A) == 0) {
+        throw EngineError("script: party member " + std::to_string(n) + " is not in the party");
+    }
+    state_.Mem8(base + 0x0A) = 0;
+    for (int slot = 4; slot < 6; ++slot) {
+        std::uint8_t& item = state_.Mem8(base + 0x88 + static_cast<std::uint32_t>(slot));
+        if (item > 0xA2 && item != 0xFF) {
+            ++state_.Mem8(0x7EA5F + item);
+            item = 0xFF;
+            state_.Mem8(base + 0x32) = 0;
+        }
+    }
+}
+
+// 0x00013E1C: 구슬 세 개('?', 'B', 'C' 번 무기)를 소지품이나 동료 1·3·4·7 의 장착에서 하나씩 쓴다.
+// 셋 다 있으면 변수 181 = 1. 아이템 0x1F 가 있으면 하나 쓰고 변수 182 = 1.
+void ScriptVm::CheckOrbs() {
+    static constexpr int kMembers[4] = {1, 3, 4, 7};
+    int found = 0;
+    const struct { std::uint8_t id; int bit; } orbs[3] = {{'?', 1}, {'B', 2}, {'C', 4}};
+    for (const auto& orb : orbs) {
+        std::uint8_t& count = state_.Mem8(0x7EA5F + orb.id);
+        if (count != 0) {
+            --count;
+            found += orb.bit;
+            continue;
+        }
+        for (int m : kMembers) {
+            const std::uint32_t base = kParty + kPartyStride * static_cast<std::uint32_t>(m);
+            std::uint8_t* hit = nullptr;
+            if (state_.Mem8(base + 0x8A) == orb.id) hit = &state_.Mem8(base + 0x8A);
+            else if (state_.Mem8(base + 0x8B) == orb.id) hit = &state_.Mem8(base + 0x8B);
+            if (hit) {
+                *hit = 0xFF;
+                found += orb.bit;
+                break;
+            }
+        }
+    }
+    if (found == 7) {
+        state_.Var(181) = 1;
+    }
+    std::uint8_t& item = state_.Mem8(0x7EA38 + 0x1F);
+    if (item != 0) {
+        --item;
+        state_.Var(182) = 1;
+    }
+}
+
+// 0x00013DA0: 'K' 번 무기를 소지품이나 동료 6 의 장착(0x0007EF30, 0x0007EF31)에서 하나 쓰면 변수 116 = 1.
+// 아이템 0x1E 가 있으면 하나 쓰고 변수 112 = 1.
+void ScriptVm::CheckK() {
+    std::uint8_t& count = state_.Mem8(0x7EA5F + 'K');
+    const std::uint32_t base = kParty + kPartyStride * 6;
+    if (count != 0) {
+        --count;
+        state_.Var(116) = 1;
+    } else if (state_.Mem8(base + 0x8A) == 'K') {
+        state_.Mem8(base + 0x8A) = 0xFF;
+        state_.Var(116) = 1;
+    } else if (state_.Mem8(base + 0x8B) == 'K') {
+        state_.Mem8(base + 0x8B) = 0xFF;
+        state_.Var(116) = 1;
+    }
+    std::uint8_t& item = state_.Mem8(0x7EA38 + 0x1E);
+    if (item != 0) {
+        --item;
+        state_.Var(112) = 1;
     }
 }
 
@@ -124,6 +223,26 @@ bool ScriptVm::Step() {
             }
             return true;
         }
+        case 0x00: {  // 자동 연출 (0x00010A54)
+            const std::uint16_t index = Word();
+            const std::uint16_t fade = Word();
+            const std::uint16_t music = Word();
+            field_.AutoAnimation(index, fade != 0, music);
+            return true;
+        }
+        case 0x03: {  // 대사 (0x0001F8B0)
+            const std::size_t start = ip_;
+            SkipString();
+            field_.Say(std::string(script_->body.begin() + static_cast<std::ptrdiff_t>(start),
+                                   script_->body.begin() + static_cast<std::ptrdiff_t>(ip_ - 1)));
+            return true;
+        }
+        case 0x18:
+            field_.CloseTextBox();
+            return true;
+        case 0x19:
+            field_.OpenTextBox();
+            return true;
         case 0x17: {  // 지역 이름 표시 (0x0001EB30)
             const std::size_t start = ip_;
             SkipString();
@@ -131,6 +250,47 @@ bool ScriptVm::Step() {
                                                 script_->body.begin() + static_cast<std::ptrdiff_t>(ip_ - 1)));
             return true;
         }
+        case 0x0F:
+            field_.SwapTilesAround();
+            return true;
+        case 0x11: {
+            const std::uint16_t index = Word();
+            const std::uint16_t amount = Word();
+            const std::uint16_t kind = Word();
+            field_.GainNotice(index, amount, kind);
+            return true;
+        }
+        case 0x0D:
+            JoinParty(Word());
+            return true;
+        case 0x13:
+            LeaveParty(Word());
+            return true;
+        case 0x14:  // 소환수를 잃는다 (0x00013014)
+            state_.Mem8(0x80AFC + 0x2E * static_cast<std::uint32_t>(Word())) = 0;
+            return true;
+        case 0x0E: {  // 소환수 kind 를 레벨 level 로 얻는다 (0x00012688, SB_PARA.LST)
+            const std::uint16_t kind = Word();
+            const std::uint16_t level = Word();
+            const auto table = e_.ReadOrThrow(".\\DATA\\SB_PARA.LST");
+            const std::size_t at = static_cast<std::size_t>(kind) * 0xE6 + static_cast<std::size_t>(level - 1) * 0x2E;
+            if (level == 0 || at + 0x2E > table.size()) {
+                throw EngineError("script: bad summon " + std::to_string(kind) + " level " + std::to_string(level));
+            }
+            const std::uint32_t base = 0x80AFC + 0x2E * static_cast<std::uint32_t>(kind);
+            for (std::uint32_t i = 0; i < 0x2E; ++i) {
+                state_.Mem8(base + i) = table[at + i];
+            }
+            state_.Mem8(base) = 1;
+            state_.Mem8(base + 0x24) = static_cast<std::uint8_t>(level);
+            return true;
+        }
+        case 0x04:
+            CheckOrbs();
+            return true;
+        case 0x05:
+            CheckK();
+            return true;
         case 0x08:
             e_.FadeIn();
             return true;

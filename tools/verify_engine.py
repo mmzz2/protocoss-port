@@ -5,7 +5,8 @@
                                   [--game private/protocoss] [--reference <원본 스크린샷 PNG>]
 
 0. 데이터 없이 도는 자체 검사와, 타이틀에 키 입력을 넣어 메뉴가 골라지는지 확인한다.
-1. 맵 전체 렌더를 양쪽에서 대조하고, 새 게임 첫 필드 화면을 확인하고, 마을을 걸으며 스크롤을 확인한다.
+1. 맵 전체 렌더를 양쪽에서 대조하고, 마을을 걸으며 스크롤을 확인한다.
+   새 게임 흐름을 끝까지 돌려 원본 대화 장면 스크린샷(DosBox/protocos_001.png)과 비교한다.
 2. 그림·VIS·한글 글리프를 양쪽에서 디코딩해 CRC32 를 비교한다.
 2. 타이틀 장면을 창 없이 돌린 화면을 원본 DOSBox 스크린샷과 픽셀 단위로 비교한다.
    (레퍼런스 기본값: 원본 폴더의 DosBox/protocos_000.png. 없으면 건너뛴다)
@@ -93,6 +94,23 @@ def compare_decoders(exe, game):
     return not mismatches
 
 
+def compare_archive(exe, game):
+    """C++ 아카이브 해제 결과가 Python 추출기(tools/fnt_extract.py)와 같은지 본다."""
+    import fnt_extract
+    out = REPO / "work" / "verify" / "PROTOCOS.cpp.EXE"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    r = subprocess.run([str(exe), "exe", str(game), str(out)], capture_output=True, text=True)
+    data = find(game, "PROTOCOS.FNT").read_bytes()
+    expected = None
+    for name, method, start, packed, original in fnt_extract.entries(data):
+        if name.upper() == "PROTOCOS.EXE":
+            expected = fnt_extract._Decoder(data, start).run(original)
+    ok = r.returncode == 0 and out.exists() and expected is not None and out.read_bytes() == expected
+    print(f"archive: C++ extraction {'matches' if ok else 'DIFFERS from'} the Python extractor")
+    out.unlink(missing_ok=True)
+    return ok
+
+
 def compare_maps(exe, game):
     out = subprocess.run([str(exe), "maps", str(game)], capture_output=True, text=True, check=True).stdout
     cpp = set(l for l in out.splitlines() if l.startswith("MAP"))
@@ -109,44 +127,59 @@ def compare_maps(exe, game):
     return mismatches == 0 and len(cpp) == total
 
 
-def compare_newgame(exe, game):
-    """새 게임 첫 화면 = 지역 0 맵 2, 스크롤 (0, 0), 팔레트 63/64 (필드 진입 0x0001F188 의 마지막 단계).
+def load_raw_frame(path):
+    b = path.read_bytes()
+    px, dac = b[:64000], b[64000:]
+    pal = [((dac[k * 3] << 2) | (dac[k * 3] >> 4), (dac[k * 3 + 1] << 2) | (dac[k * 3 + 1] >> 4),
+            (dac[k * 3 + 2] << 2) | (dac[k * 3 + 2] >> 4)) for k in range(256)]
+    return px, pal
 
-    스프라이트(주인공과 인물), 팔레트 순환 색, 타일 애니메이션 범위는 맵 렌더와 다르므로 빼고 비교한다.
-    """
+
+def compare_newgame(exe, game):
+    """새 게임 흐름(자동 연출 -> 대화 -> 필드 진입)을 끝까지 돌리고, 그 프레임 중 원본 대화 스크린샷과
+    가장 가까운 것을 찾는다. 타일 애니메이션 범위와 팔레트 순환 색(진행 시점에 따라 다름)은 뺀다."""
+    import shutil
     import struct
     from PIL import Image
+    reference = find(game, "DosBox/protocos_001.png")
     out_dir = REPO / "work" / "verify"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    ppm = out_dir / "newgame.ppm"
-    subprocess.run([str(exe), "newgame", str(game), str(ppm)], check=True, capture_output=True)
-    got = Image.open(ppm).convert("RGB")
-    got.save(out_dir / "newgame.png")
+    frames = out_dir / "newgame_frames"
+    shutil.rmtree(frames, ignore_errors=True)
+    frames.mkdir(parents=True)
+    r = subprocess.run([str(exe), "newgame", str(game), str(out_dir / "newgame.ppm"), str(frames)],
+                       capture_output=True, text=True)
+    print("  " + (r.stdout.strip().splitlines() or ["(no output)"])[-1])
+    if r.returncode != 0:
+        print("newgame: did not finish")
+        return False
+    if reference is None:
+        print("newgame: finished (no reference screenshot)")
+        return True
+    raw = Image.open(reference).convert("RGB").tobytes()
+    ref = [tuple(raw[i:i + 3]) for i in range(0, len(raw), 3)]
     a = maps.Area(game, 0)
     m = a.map(2)
-    _, _, px = maps.render(m, a.tileset(m.tileset))
-    off = a.tileset_offsets[m.tileset]
-    pal = palette.vga6_to_rgb(bytes(v * 63 // 64 for v in a.soc[off + 2:off + 2 + 768]))
+    _, _, map_px = maps.render(m, a.tileset(m.tileset))
     cycled = set()
     for k in range(2):
         first, last = m.header[0x10 + 3 * k], m.header[0x11 + 3 * k]
         if first:
             cycled.update(range(first, last + 1))
-    boxes = [(96 - 16, 56 - 16, 32, 48)]  # 주인공 (스크립트의 필드 진입 인자)
-    for p in m.people:
-        boxes.append((*struct.unpack_from("<2i", p, 4), 32, 48))
-    for rec in m.exits:  # 타일 애니메이션 범위 (칸 단위 x, y, 폭, 높이)
+    masked = set()
+    for rec in m.exits:  # 타일 애니메이션 범위
         x, y, w, h = struct.unpack_from("<4H", rec, 0)
-        boxes.append((x * 8, y * 8, w * 8, h * 8))
-    got_px = got.load()
-    count = 0
-    for y in range(200):
-        for x in range(320):
-            if px[y * 320 + x] in cycled or any(bx <= x < bx + bw and by <= y < by + bh for bx, by, bw, bh in boxes):
-                continue
-            if got_px[x, y] != pal[px[y * 320 + x]]:
-                count += 1
-    print(f"newgame: {count} differing pixel(s) outside sprites and animations")
+        masked.update((yy * 320 + xx) for yy in range(y * 8, (y + h) * 8) for xx in range(x * 8, (x + w) * 8))
+    masked.update(i for i in range(64000) if map_px[i] in cycled)
+    best = None
+    for f in sorted(frames.glob("*.raw")):
+        px, pal = load_raw_frame(f)
+        d = sum(1 for i in range(0, 64000, 7) if pal[px[i]] != ref[i])
+        if best is None or d < best[0]:
+            best = (d, f)
+    px, pal = load_raw_frame(best[1])
+    count = sum(1 for i in range(64000) if i not in masked and pal[px[i]] != ref[i])
+    shutil.rmtree(frames, ignore_errors=True)
+    print(f"newgame: best frame vs {reference.name}: {count} differing pixel(s) outside animated tiles")
     return count == 0
 
 
@@ -198,6 +231,7 @@ def main():
         print(r.stdout.strip())
         ok = ok and r.returncode == 0
     ok = compare_decoders(args.exe, args.game) and ok
+    ok = compare_archive(args.exe, args.game) and ok
     ok = compare_maps(args.exe, args.game) and ok
     ok = compare_newgame(args.exe, args.game) and ok
     ok = check_walk(args.exe, args.game) and ok

@@ -27,6 +27,7 @@
 #include "core/system/retrace_clock.h"
 #include "core/video/vga.h"
 #include "core/formats/map.h"
+#include "core/formats/original_exe.h"
 #include "game/engine.h"
 #include "game/field.h"
 #include "game/game_state.h"
@@ -309,17 +310,31 @@ int WritePpm(const char* path, const std::vector<std::uint8_t>& screen, const st
 }
 
 // 새 게임 흐름: START.DAT -> 지역 0 이벤트 0 -> 필드 진입. 스크립트가 끝난 뒤의 화면을 PPM 으로 쓴다.
-int CommandNewGame(const fs::GameData& data, const char* out_path) {
+int CommandNewGame(const fs::GameData& data, const char* out_path, const char* frames_dir = nullptr) {
     video::Vga vga;
     input::Keyboard keyboard;
     audio::Mixer mixer;
     system::RetraceClock clock;
     clock.SetAutoAdvance(true);
     // 지역 이름 표시가 키를 기다린다. 스페이스 등 게임 동작이 있는 키를 피해 'A' 를 잠깐 누른다.
+    int frame = 0;
     clock.SetPresenter([&] {
         const auto r = clock.Retraces();
-        if (r == 200) keyboard.Press(0x1E);
-        if (r == 205) keyboard.Release(0x1E);
+        // 지역 이름은 아무 키나, 대사는 스페이스를 기다린다.
+        if (r % 300 == 200) keyboard.Press(0x1E);
+        if (r % 300 == 205) keyboard.Release(0x1E);
+        if (r % 40 == 20) keyboard.Press(input::scan::kSpace);
+        if (r % 40 == 25) keyboard.Release(input::scan::kSpace);
+        if (r > 20000) throw StopCapture{};
+        if (frames_dir && frame % 4 == 0) {
+            std::vector<std::uint8_t> buf(320 * 200 + 768);
+            vga.CaptureVisible(buf.data());
+            std::copy(vga.Dac().begin(), vga.Dac().end(), buf.begin() + 320 * 200);
+            char name[32];
+            std::snprintf(name, sizeof(name), "/%05d.raw", frame);
+            SDL_SaveFile((std::string(frames_dir) + name).c_str(), buf.data(), buf.size());
+        }
+        ++frame;
     });
     game::Engine engine(data, vga, keyboard, mixer, clock);
     engine.Init();
@@ -335,7 +350,12 @@ int CommandNewGame(const fs::GameData& data, const char* out_path) {
     clock.SetTickHook([&field] { field.OnTimerTick(); });
     vm.LoadArea(0);
     state->Var(0) = 0;
-    vm.Run(0);
+    try {
+        vm.Run(0);
+    } catch (const StopCapture&) {
+        std::printf("NEWGAME FAIL did not finish\n");
+        return 1;
+    }
     std::vector<std::uint8_t> screen(320 * 200);
     vga.CaptureVisible(screen.data());
     std::printf("NEWGAME area %d map %d after %llu retraces\n", field.Area(), field.MapIndex(),
@@ -414,6 +434,95 @@ int CommandWalk(const fs::GameData& data, int area, int map) {
     return failures ? 1 : 0;
 }
 
+// 지역 0 의 이벤트 0 을 인자 param 으로 실행하며 매 프레임을 out_dir 에 쓴다 (대화창 확인용).
+// 원본 스크립트를 그대로 돌리므로 검사 코드에 원본 대사가 들어가지 않는다.
+int CommandEvent(const fs::GameData& data, int param, const std::string& out_dir) {
+    video::Vga vga;
+    input::Keyboard keyboard;
+    audio::Mixer mixer;
+    system::RetraceClock clock;
+    clock.SetAutoAdvance(true);
+    int frame = 0;
+    clock.SetPresenter([&] {
+        const auto r = clock.Retraces();
+        if (r % 12 == 0) keyboard.Press(input::scan::kSpace);
+        if (r % 12 == 6) keyboard.Release(input::scan::kSpace);
+        std::vector<std::uint8_t> buf(320 * 200 + 768);
+        vga.CaptureVisible(buf.data());
+        std::copy(vga.Dac().begin(), vga.Dac().end(), buf.begin() + 320 * 200);
+        char name[32];
+        std::snprintf(name, sizeof(name), "/%05d.raw", frame++);
+        SDL_SaveFile((out_dir + name).c_str(), buf.data(), buf.size());
+        if (frame > 4000) {
+            throw StopCapture{};
+        }
+    });
+    game::Engine engine(data, vga, keyboard, mixer, clock);
+    engine.Init();
+    auto state = game::GameState::Parse(engine.ReadOrThrow(".\\DATA\\start.dat"));
+    game::Field field(engine);
+    game::ScriptVm vm(engine, field, *state);
+    field.SetScript(&vm);
+    field.SetState(&*state);
+    clock.SetTickHook([&field] { field.OnTimerTick(); });
+    vm.LoadArea(0);
+    game::FieldEntry entry;  // 오두막 안 (새 게임의 필드 진입과 같은 맵)
+    entry.map = 2;
+    entry.player_x = 96;
+    entry.player_y = 56;
+    entry.frame = 8;
+    try {
+        field.MoveTo(entry);
+        state->Var(0) = 0;
+        vm.Run(static_cast<std::uint16_t>(param));
+    } catch (const StopCapture&) {
+        std::printf("EVENT stopped after %d frames\n", frame);
+        return 1;
+    }
+    std::printf("EVENT %d done after %d frames\n", param, frame);
+    return 0;
+}
+
+// 획득 알림 세 종류(아이템, 돈, 빈 상자)를 띄우고 메시지가 다 들어온 화면을 쓴다 (눈으로 확인용).
+int CommandNotice(const fs::GameData& data, const std::string& out_dir) {
+    video::Vga vga;
+    input::Keyboard keyboard;
+    audio::Mixer mixer;
+    system::RetraceClock clock;
+    clock.SetAutoAdvance(true);
+    std::uint64_t shown_at = 0;
+    int shot = 0;
+    clock.SetPresenter([&] {
+        const auto r = clock.Retraces();
+        if (shown_at && r == shown_at + 40) {
+            std::vector<std::uint8_t> screen(320 * 200);
+            vga.CaptureVisible(screen.data());
+            WritePpm((out_dir + "/notice_" + std::to_string(shot++) + ".ppm").c_str(), screen, vga.Dac());
+            keyboard.Press(input::scan::kSpace);
+            keyboard.Release(input::scan::kSpace);
+        }
+    });
+    game::Engine engine(data, vga, keyboard, mixer, clock);
+    engine.Init();
+    auto state = game::GameState::Parse(engine.ReadOrThrow(".\\DATA\\start.dat"));
+    game::Field field(engine);
+    field.SetState(&*state);
+    field.LoadArea(0);
+    game::FieldEntry entry;
+    entry.map = 2;
+    entry.player_x = 0xA0;
+    entry.player_y = 0x68;
+    entry.frame = 8;
+    field.MoveTo(entry);
+    const int kinds[3][3] = {{34, 1, 0}, {0, 150, 2}, {0, 0, 4}};
+    for (const auto& k : kinds) {
+        shown_at = clock.Retraces();
+        field.GainNotice(k[0], k[1], k[2]);
+    }
+    std::printf("NOTICE %d screens, money now %d\n", shot, state->Mem32(0x7EA34));
+    return shot == 3 ? 0 : 1;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -436,11 +545,27 @@ int main(int argc, char** argv) {
     if (cmd == "walk" && argc >= 5) {
         return CommandWalk(data, std::atoi(argv[3]), std::atoi(argv[4]));
     }
+    if (cmd == "event" && argc >= 5) {
+        return CommandEvent(data, std::atoi(argv[3]), argv[4]);
+    }
+    if (cmd == "exe" && argc >= 4) {  // PROTOCOS.FNT 를 C++ 로 풀어 쓴다 (Python 추출기와 대조)
+        auto fnt = data.Read("PROTOCOS.FNT");
+        auto exe = fnt ? formats::ExtractArchiveEntry(*fnt, "PROTOCOS.EXE") : std::nullopt;
+        if (!exe || !SDL_SaveFile(argv[3], exe->data(), exe->size())) {
+            std::printf("EXE FAIL\n");
+            return 1;
+        }
+        std::printf("EXE %zu bytes\n", exe->size());
+        return 0;
+    }
+    if (cmd == "notice" && argc >= 4) {
+        return CommandNotice(data, argv[3]);
+    }
     if (cmd == "maps") {
         return CommandMaps(data);
     }
     if (cmd == "newgame" && argc >= 4) {
-        return CommandNewGame(data, argv[3]);
+        return CommandNewGame(data, argv[3], argc >= 5 ? argv[4] : nullptr);
     }
     if (cmd == "title-input") {
         return CommandTitleInput(data);

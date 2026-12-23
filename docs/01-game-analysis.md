@@ -79,7 +79,7 @@ START.EXE     CD → 하드디스크 복사 (Borland C++)
 
 ### 2.3 본 게임(PROTOCOS.EXE)에서 얻은 단서
 
-- **한글 문자열이 없다.** 대사와 이름은 모두 데이터 파일에 있다.
+- 대사와 이름은 데이터 파일에 있다. 다만 실행 파일에도 짧은 조합형 UI 문구(아이템 획득 메시지 등)가 있다. 1단계에서는 완성형 범위로만 찾아서 놓쳤고, 4단계에서 확인했다. 포트는 이 문구를 저장소에 옮기지 않고 실행할 때 사용자의 원본 `PROTOCOS.FNT`를 풀어 읽는다.
 - 모든 데이터 파일의 경로 규칙이 오류 메시지 문자열로 남아 있다(예: `.\MAP\BAT%1d%02d.MAP`, `.\S&W\s%04d.MFA`, `.\DATA\save%d.dat`). 4절 카탈로그는 이 문자열과 실제 파일을 대조해 만들었다.
 - `...Remove EMM386.EXE in CONFIG.SYS file and Reboot...`: 사운드 DMA나 메모리를 직접 다루는 것으로 보인다.
 - 코드가 참조하지만 설치본에 없는 파일: `GRP\ITEM.SPR`, `GRP\MAGIC.SPR`, `S&W\forloop.eff`(PROLOGUE). 쓰이지 않는 코드 경로인지 확인해야 한다(6절).
@@ -202,7 +202,7 @@ START.EXE     CD → 하드디스크 복사 (Borland C++)
 
 | 순위 | 항목 | 방법 |
 |---|---|---|
-| ★★ | `G&M` 이벤트 스크립트: 형식·흐름 제어·변수는 **해결 (3a)**, 명령 일부의 의미와 대사 표시 규칙이 남음 | [formats/script.md](formats/script.md) |
+| ★ | `G&M` 이벤트 스크립트: 형식·흐름 제어·대사·자동 연출은 **해결 (3a, 4)**. 문(0x0A)과 상점·여관(5단계), 외부 실행·VIS·파노라마(8단계)가 남음 | [formats/script.md](formats/script.md) |
 | ~~★★~~ | ~~`MAP`/`SOC`/`MDA`/`SDA`~~ | **해결 (3a, 3b)**: 칸 속성 비트, 인물, 트리거까지 [formats/map.md](formats/map.md) |
 | ~~★★★~~ | ~~`SPR`/`IMG`/`VIS` 픽셀 인코딩~~ | **해결 (1단계)**: [formats/](formats/README.md) |
 | ★★★ | 전투 규칙: 턴 순서, 데미지·명중 공식, AI, `MON_PARA`/`MON_GRP`/`LEV_PARA` 필드 | 전투 루틴 분석, DOSBox 디버거로 값 비교 |

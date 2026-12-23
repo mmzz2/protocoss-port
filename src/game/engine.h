@@ -15,6 +15,7 @@
 #include "core/audio/mixer.h"
 #include "core/formats/font.h"
 #include "core/formats/image_bank.h"
+#include "core/formats/original_exe.h"
 #include "core/fs/game_data.h"
 #include "core/input/keyboard.h"
 #include "core/system/retrace_clock.h"
@@ -67,8 +68,23 @@ public:
     int Rand();
 
     // ---- 글자 (0x00014274) ----
-    // 조합형 문자열을 한 색으로 그린다. '/' 는 줄바꿈(16픽셀). x 가 0x14F 를 넘으면 멈춘다.
+    // 조합형 문자열을 한 색으로 그린다. '/' 와 다음 한 글자는 줄바꿈(16픽셀). x 가 0x14F 를 넘으면 멈춘다.
     void DrawText(int x, int y, const std::string& johab, std::uint8_t color, std::uint32_t page);
+    // 검은 그림자(+1, +1)를 깔고 그린다 (0x00014398, 대화창 이름)
+    void DrawTextShadow(int x, int y, const std::string& johab, std::uint8_t color, std::uint32_t page);
+
+    // 원본 실행 파일(PROTOCOS.FNT 안)의 주소 addr 에 있는 문자열. 처음 부를 때 푼다.
+    std::string OriginalString(std::uint32_t addr);
+
+    // ITEM.LST / WEAPON.LST 레코드 (0x00071504, 0x00071508). 레코드 크기 58 / 84
+    const std::uint8_t* ItemRecord(int index) const;
+    const std::uint8_t* WeaponRecord(int index) const;
+
+    // ---- 초상화 COMMON.IMG (0x00071598, 0x0007159C) ----
+    void DrawPortrait(int x, int y, int index, std::uint32_t page);
+
+    // 키 상태표의 몇 칸을 지운다 (0x000284B8): Esc, Ctrl, 엔터, 스페이스, 숫자패드 방향(0x48/0x4B/0x4D/0x50)
+    void ClearKeys();
 
     // ---- 효과음 (0x0007F1B0, 재생 0x0002B6F0) ----
     void PlaySfx(int index);
@@ -92,6 +108,9 @@ private:
     std::array<std::uint8_t, 768> palette_{};  // 0x0007FA40: 페이드의 목표 팔레트
     std::optional<formats::ImageBank> image_bank_;
     std::optional<formats::Font> font_;
+    std::optional<formats::ImageBank> common_;
+    std::optional<formats::LeImage> original_exe_;
+    std::vector<std::uint8_t> items_, weapons_;
     std::array<audio::Pcm, 16> sfx_{};
     std::uint32_t rand_state_ = 1;
 };

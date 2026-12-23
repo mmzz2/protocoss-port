@@ -36,6 +36,10 @@ private:
     std::uint16_t Value(std::uint16_t operand);  // 0x8000 이면 변수
     void SkipString();
     void Unimplemented(std::uint8_t op, const char* name);
+    void JoinParty(int n);   // 0x0D
+    void LeaveParty(int n);  // 0x13
+    void CheckOrbs();        // 0x04
+    void CheckK();           // 0x05
 
     Engine& e_;
     Field& field_;

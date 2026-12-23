@@ -66,6 +66,18 @@ public:
     void MoveTo(const FieldEntry& entry);         // 0x0001EE50 (스크립트 0x02)
     void ShowLocationName(const std::string& johab);  // 0x0001EB30
 
+    // ---- 자동 연출 (field_autoanim.cpp, 스크립트 0x00) ----
+    void AutoAnimation(int index, bool fade, int music);
+
+    // ---- 장면 효과 (field_events.cpp) ----
+    void GainNotice(int index, int amount, int kind);  // 0x00012924 (스크립트 0x11)
+    void SwapTilesAround();                             // 0x00012720 (스크립트 0x0F)
+
+    // ---- 대화창 (field_dialogue.cpp) ----
+    void Say(const std::string& johab);   // 0x0001F8B0 (스크립트 0x03)
+    void OpenTextBox();                    // 0x000133E0 (스크립트 0x19)
+    void CloseTextBox();                   // 0x000132A4 (스크립트 0x18)
+
     // ---- 메인 루프 한 바퀴 (0x00013148). 엔터(메뉴)는 아직 없다 ----
     void Frame();
 
@@ -88,6 +100,32 @@ public:
     int PlayerY() const { return player_y_; }
 
 private:
+    // ---- 그리기 모드: 원본의 함수 포인터 0x0007E054 / 0x0007E050 (필드 또는 자동 연출) ----
+    void DrawCurrent();
+    void RestoreCurrent();
+
+    // ---- 자동 연출 ----
+    struct Actor {                     // 0x000776F8 (30바이트)
+        int slot = 0;                  // 그림 묶음 번호 (연출 파일 머리의 목록 순서)
+        int tx = 0, ty = 0;            // 칸
+        int px = 0, py = 0;            // 맵 픽셀
+        int drawn_x = 0, drawn_y = 0;  // 지난번 그린 화면 위치
+        int dir = 0, animate = 0, frame = 0, speed = 0, layer = 0;
+    };
+    void DrawActors();                 // 0x0001186C
+    void RestoreActors();              // 0x00011468
+    void StepActorFrames();            // 0x00011328
+    void MoveActors(int scroll_dir);   // 0x00010810
+    void WalkPlayerTo(int target_scroll_x, int target_scroll_y, int target_x, int target_y);  // 0x00011B20
+    formats::ImageBank LoadPeopleSet(int index);  // 0x00023778
+
+    // ---- 대화창 그리기 도우미 ----
+    // 필드를 그대로 움직이면서 그 위에 덧그리는 한 프레임의 앞뒤 (원본의 0x0007E054 / 0x0007E050 호출 묶음)
+    void OverlayBegin();
+    void OverlayEnd(int restore_x, int restore_y, int restore_w, int restore_h);
+    std::uint32_t DrawPage() const;
+    void SlidePortrait(const std::string& name, int portrait, bool entering);  // 0x0001F73C / 0x0001F5E4
+
     // ---- 칸 ----
     std::uint32_t Cell(int index) const;          // 배열 밖은 0 (원본은 그대로 읽는다)
     std::uint8_t CellByte(int index, int byte) const { return static_cast<std::uint8_t>(Cell(index) >> (8 * byte)); }
@@ -152,6 +190,7 @@ private:
     int area_ = -1;
     std::vector<std::uint32_t> map_offsets_, tileset_offsets_;
     std::vector<std::uint8_t> map_file_, soc_file_;
+    std::vector<std::uint8_t> people_sda_, people_spr_;
 
     // 맵
     int map_index_ = -1;
@@ -188,6 +227,9 @@ private:
     int layer_ = 0;                      // 0x0007E1FB
     int frame_ = 0;                      // 0x0007E1FC
     std::optional<formats::ImageBank> player_sprite_;      // 0x0007E1A4
+    bool auto_mode_ = false;
+    std::vector<Actor> actors_;
+    std::vector<formats::ImageBank> actor_sprites_;        // 0x00071510
     std::vector<formats::ImageBank> person_sprites_;       // 0x00071578
 
     // 타이머가 세우는 플래그

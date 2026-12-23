@@ -127,28 +127,34 @@ void Field::LoadMap(int map) {
     // 아직 없음: 무작위 전투 맵(BAT, 0x0001E100), 지역 효과음
 }
 
+formats::ImageBank Field::LoadPeopleSet(int index) {
+    if (people_sda_.empty()) {
+        people_sda_ = e_.ReadOrThrow(".\\GRP\\PEOPLE.SDA");
+        people_spr_ = e_.ReadOrThrow(".\\GRP\\PEOPLE.SPR");
+    }
+    const std::size_t n = formats::ReadU32(people_sda_, 0);
+    if (index < 0 || static_cast<std::size_t>(index) >= n) {
+        throw EngineError("PEOPLE index out of range: " + std::to_string(index));
+    }
+    const std::uint32_t off = formats::ReadU32(people_sda_, 4 + 8 * static_cast<std::size_t>(index));
+    const std::uint32_t size = formats::ReadU32(people_sda_, 8 + 8 * static_cast<std::size_t>(index));
+    if (static_cast<std::size_t>(off) + size > people_spr_.size()) {
+        throw EngineError("broken PEOPLE sprite " + std::to_string(index));
+    }
+    std::vector<std::uint8_t> chunk(people_spr_.begin() + off, people_spr_.begin() + off + size);
+    auto bank = formats::ImageBank::FromSet(std::move(chunk), 12);
+    if (!bank) {
+        throw EngineError("broken PEOPLE sprite " + std::to_string(index));
+    }
+    return std::move(*bank);
+}
+
 void Field::LoadPeopleSprites() {
-    auto sda = e_.ReadOrThrow(".\\GRP\\PEOPLE.SDA");
-    auto spr = e_.ReadOrThrow(".\\GRP\\PEOPLE.SPR");
-    auto load = [&](int index) -> formats::ImageBank {
-        const std::size_t n = formats::ReadU32(sda, 0);
-        if (index < 0 || static_cast<std::size_t>(index) >= n) {
-            throw EngineError("PEOPLE index out of range: " + std::to_string(index));
-        }
-        const std::uint32_t off = formats::ReadU32(sda, 4 + 8 * static_cast<std::size_t>(index));
-        const std::uint32_t size = formats::ReadU32(sda, 8 + 8 * static_cast<std::size_t>(index));
-        std::vector<std::uint8_t> chunk(spr.begin() + off, spr.begin() + off + size);
-        auto bank = formats::ImageBank::FromSet(std::move(chunk), 12);
-        if (!bank) {
-            throw EngineError("broken PEOPLE sprite " + std::to_string(index));
-        }
-        return std::move(*bank);
-    };
     // 주인공 그림은 스크립트 변수 5번 (0x0007E2AA)
-    player_sprite_ = load(state_ ? state_->Var(5) : 0);
+    player_sprite_ = LoadPeopleSet(state_ ? state_->Var(5) : 0);
     person_sprites_.clear();
     for (const Person& p : people_) {
-        person_sprites_.push_back(load(p.sprite));
+        person_sprites_.push_back(LoadPeopleSet(p.sprite));
     }
 }
 
@@ -370,11 +376,11 @@ void Field::ShowLocationName(const std::string& johab) {
     auto frame = [&](int x) {
         UpdatePeople();
         UpdateTileAnimation();
-        DrawSprites();
+        DrawCurrent();
         video::RemapRect(e_.Vga(), 0x10, 0x14, 0x140, 0x14, shade_table_, e_.draw + e_.scroll);
         e_.DrawText(x, 0x17, johab, 0xFF, e_.draw + e_.scroll);
         e_.Flip();
-        RestoreSprites();
+        RestoreCurrent();
         video::CopyRectWrapSource(e_.Vga(), 0, 0x14, 0x160, 0x14, e_.draw + e_.scroll, e_.clean + e_.scroll);
     };
     for (int x = 0x14E;;) {
@@ -394,9 +400,9 @@ void Field::ShowLocationName(const std::string& johab) {
         frame(x);
         x -= 0x10;
     }
-    DrawSprites();
+    DrawCurrent();
     e_.Flip();
-    RestoreSprites();
+    RestoreCurrent();
     video::CopyRectWrapSource(e_.Vga(), 0, 0x14, 0x160, 0x14, e_.draw + e_.scroll, e_.clean + e_.scroll);
 }
 

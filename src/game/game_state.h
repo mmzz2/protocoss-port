@@ -31,8 +31,15 @@ public:
     std::uint16_t& Var(int i) { return vars_[static_cast<std::size_t>(i)]; }
     std::uint16_t Var(int i) const { return vars_[static_cast<std::size_t>(i)]; }
 
+    // ---- 원본 메모리 주소로 여는 세이브 칸 ----
+    // 원본 코드를 그대로 옮기기 쉽도록, 원본의 전역 변수 주소(예: 돈 0x0007EA34, 동료 0x0007EB10 + n x 0x99)를
+    // 파일 안의 위치로 바꿔 준다. 세이브에 없는 주소면 EngineError 를 던진다. 스크립트 변수는 Var 로 연다.
+    std::uint8_t& Mem8(std::uint32_t addr);
+    std::int32_t Mem32(std::uint32_t addr) const;
+    void SetMem32(std::uint32_t addr, std::int32_t value);
 private:
     std::uint32_t U32(std::size_t o) const;
+    std::size_t Offset(std::uint32_t addr, std::size_t bytes) const;
 
     std::vector<std::uint8_t> raw_;
     std::vector<std::uint16_t> vars_ = std::vector<std::uint16_t>(kVarCount, 0);

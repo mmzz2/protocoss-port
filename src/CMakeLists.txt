@@ -4,6 +4,7 @@ add_library(protocoss_core STATIC
     core/formats/font.cpp
     core/formats/image_bank.cpp
     core/formats/map.cpp
+    core/formats/original_exe.cpp
     core/formats/vis.cpp
     core/fs/data_locator.cpp
     core/fs/game_data.cpp
@@ -14,6 +15,9 @@ add_library(protocoss_core STATIC
     core/video/vga.cpp
     game/engine.cpp
     game/field.cpp
+    game/field_autoanim.cpp
+    game/field_dialogue.cpp
+    game/field_events.cpp
     game/field_loop.cpp
     game/field_move.cpp
     game/field_people.cpp
