@@ -283,6 +283,33 @@ def check_shop(exe, game):
     return ok
 
 
+def check_battle(exe, game):
+    """SAVE0 에서 몬스터 무리 1번(그리폰 하나)과 싸워 이기고, 메뉴로 칸 4번에 저장한다.
+    경험치 30 의 두 배인 60 이 돈에 더해져 1770 -> 1830 이어야 한다. 화면은 work/verify/battle/ 에 남긴다."""
+    if find(game, "DATA/SAVE0.DAT") is None:
+        print("battle: no SAVE0.DAT, skipped")
+        return True
+    out_dir = REPO / "work" / "verify" / "battle"
+    save_dir = REPO / "work" / "verify" / "battle-saves"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    save_dir.mkdir(parents=True, exist_ok=True)
+    written = save_dir / "save3.dat"
+    if written.exists():
+        written.unlink()
+    # 지역 이름 -> 공격 -> 고르기 -> 이긴 뒤 필드 -> 메뉴에서 4번 칸에 저장
+    keys = ("@battle1,w100,enter,w150,up,w40,s,enter,w20,s,w60,s,w400,s,"
+            "enter,w200,up,up,up,w40,enter,w100,down,down,down,w30,enter,w100,esc,w200,esc,w200,s")
+    r = subprocess.run([str(exe), "menu", str(game), "0", str(out_dir), str(save_dir), keys],
+                       capture_output=True, text=True)
+    if r.returncode != 0 or "battle 1 won" not in r.stdout or not written.exists():
+        print("battle: FAILED (" + (r.stdout.strip().splitlines() or ["no output"])[-1] + ")")
+        return False
+    money = int.from_bytes(written.read_bytes()[0x77:0x7B], "little")
+    ok = money == 1830
+    print(f"battle: won, money {money} " + ("(as expected)" if ok else "(expected 1830)"))
+    return ok
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--exe", type=Path,
@@ -307,6 +334,7 @@ def main():
     ok = check_saves(args.exe, args.game) and ok
     ok = check_menu_save(args.exe, args.game) and ok
     ok = check_shop(args.exe, args.game) and ok
+    ok = check_battle(args.exe, args.game) and ok
     print("OK" if ok else "FAILED")
     sys.exit(0 if ok else 1)
 

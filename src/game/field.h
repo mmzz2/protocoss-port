@@ -65,6 +65,11 @@ public:
     // ---- 진입 ----
     void Enter(const FieldEntry& entry);          // 0x0001F188 (스크립트 0x16)
     void MoveTo(const FieldEntry& entry);         // 0x0001EE50 (스크립트 0x02)
+    // 전투 앞뒤 (0x000122B0). flag 는 스크립트 0x06 의 두 번째 피연산자: 0 이면 필드를 다시 그리며 밝아진다.
+    void BeforeBattle();
+    void AfterBattle(int flag);
+    // 전투를 여는 함수 (무작위 전투가 부른다)
+    void SetBattle(std::function<void(int group, int flag)> battle) { battle_ = std::move(battle); }
     void ShowLocationName(const std::string& johab);  // 0x0001EB30
 
     // ---- 자동 연출 (field_autoanim.cpp, 스크립트 0x00) ----
@@ -101,9 +106,10 @@ public:
     void DrawSpritesNow() { DrawSprites(); }
     void SetRestoreTarget(std::uint32_t page) { restore_to_ = page; }  // 0x0007E520
     formats::ImageBank PeopleSet(int index) { return LoadPeopleSet(index); }  // 0x00023778
-    // 무작위 전투까지 걸음 (6단계에서 쓴다): 0x0007E042, 지도마다의 기준 0x00071570, 퇴치 향 0x00071576
+    // 무작위 전투: 걸은 시간(타이머 틱)이 다 되면 (0x0007E042, 기준 0x00071570) 멈춰 선 칸의 무리와 싸운다.
+    // 퇴치 향은 남은 전투 수 (0x00071576).
     int encounter_steps = 0;
-    int encounter_base = 0;
+    int encounter_base = 200;
     int encounter_ward = 0;
 
     // 타이머 인터럽트의 필드 부분 (0x0002BE54). BIOS 틱마다 부른다.
@@ -232,6 +238,12 @@ private:
     int max_scroll_x_ = 0, max_scroll_y_ = 0;    // 0x0007D804, 0x0007D808
     int last_scroll_x_ = 0, last_scroll_y_ = 0;  // 0x0007D80C, 0x0007D810
     int step_ = 0;       // 0x0007E512: 이번 칸에서 움직인 픽셀
+    std::vector<std::int16_t> encounter_grid_;  // 0x0007156C: MAP/BATxyy.MAP, 칸마다 몬스터 무리 (-1 없음)
+    bool encounter_on_ = false;  // 0x00071574
+    int encounter_walk_ = 0;     // 0x00071518: 1 이면 타이머가 걸음을 센다
+    std::function<void(int, int)> battle_;
+    void CheckEncounter();       // 0x000124B4
+    void EncounterSpin();        // 0x0001217C
     int moving_ = 0;     // 0x0007E514
     int speed_ = 1;      // 0x0007E510
     int pan_ = 0;        // 0x0007E516: 픽셀 패닝 레지스터 값 (픽셀 x 2)

@@ -4,6 +4,7 @@
 
 #include <optional>
 
+#include "game/battle.h"
 #include "game/engine.h"
 #include "game/field.h"
 #include "game/game_state.h"
@@ -37,10 +38,21 @@ void Play(Engine& engine, const SaveStore& store, GameState& state, bool loaded)
             vm.Run(static_cast<std::uint16_t>(event));  // 0x00025304
         }
     });
+    Battle battle(engine, field, state);
+    const auto fight = [&](int group, int flag) {  // 0x000122B0
+        field.BeforeBattle();
+        battle.Run(group, flag);
+        field.AfterBattle(flag);
+    };
+    field.SetBattle(fight);
     vm.SetShops({[&](int number, int kind) { menu.Shop(number, kind); },
                  [&](int number) { menu.MagicShop(number); },
-                 [&](int number) { return menu.Inn(number); }});
-    engine.Clock().SetTickHook([&field] { field.OnTimerTick(); });
+                 [&](int number) { return menu.Inn(number); },
+                 fight});
+    engine.Clock().SetTickHook([&field, &battle] {
+        field.OnTimerTick();
+        battle.Tick();  // 0x0006155D (필드 타이머 인터럽트 끝)
+    });
     struct ClearHook {
         Engine& e;
         ~ClearHook() { e.Clock().SetTickHook(nullptr); }
@@ -123,6 +135,8 @@ void GameMain(Engine& engine, const std::string& save_dir) {
             }
         } catch (const QuitToTitle&) {
             SDL_Log("menu: quit, back to title");
+        } catch (const GameOver&) {
+            SDL_Log("battle: game over, back to title");
         }
     }
 }

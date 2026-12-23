@@ -36,6 +36,7 @@
 #include "core/video/vga.h"
 #include "core/formats/map.h"
 #include "core/formats/original_exe.h"
+#include "game/battle.h"
 #include "game/engine.h"
 #include "game/field.h"
 #include "game/game_main.h"
@@ -656,10 +657,21 @@ int CommandMenu(const fs::GameData& data, int slot, const std::string& out_dir, 
         const int event = menu.Run();
         if (event != -1) vm.Run(static_cast<std::uint16_t>(event));
     });
+    game::Battle battle(engine, field, *state);
+    const auto fight = [&](int group, int flag) {
+        field.BeforeBattle();
+        battle.Run(group, flag);
+        field.AfterBattle(flag);
+    };
+    field.SetBattle(fight);
     vm.SetShops({[&](int number, int kind) { menu.Shop(number, kind); },
                  [&](int number) { menu.MagicShop(number); },
-                 [&](int number) { return menu.Inn(number); }});
-    clock.SetTickHook([&field] { field.OnTimerTick(); });
+                 [&](int number) { return menu.Inn(number); },
+                 fight});
+    clock.SetTickHook([&field, &battle] {
+        field.OnTimerTick();
+        battle.Tick();
+    });
     try {
         vm.LoadArea(static_cast<int>(state->Area()));
         game::FieldEntry entry;
@@ -685,6 +697,26 @@ int CommandMenu(const fs::GameData& data, int slot, const std::string& out_dir, 
             vm.LoadArea(area);
             state->Var(0) = static_cast<std::uint16_t>(event);
             vm.Run(static_cast<std::uint16_t>(param));
+        } else if (direct.rfind("pspell", 0) == 0) {
+            char* end = nullptr;
+            const int group = static_cast<int>(std::strtol(direct.c_str() + 6, &end, 10));
+            battle.ForcePartySpell(static_cast<int>(std::strtol(end + 1, &end, 10)));
+            field.BeforeBattle();
+            battle.Run(group, 0);
+            field.AfterBattle(0);
+        } else if (direct.rfind("mspell", 0) == 0) {
+            char* end = nullptr;
+            const int group = static_cast<int>(std::strtol(direct.c_str() + 6, &end, 10));
+            battle.ForceMonsterSpell(static_cast<int>(std::strtol(end + 1, &end, 10)));
+            field.BeforeBattle();
+            battle.Run(group, 0);
+            field.AfterBattle(0);
+        } else if (direct.rfind("battle", 0) == 0) {
+            const int group = std::atoi(direct.c_str() + 6);
+            field.BeforeBattle();
+            battle.Run(group, 0);
+            field.AfterBattle(0);
+            std::printf("MENU battle %d won\n", group);
         } else if (direct.rfind("inn", 0) == 0) {
             if (menu.Inn(std::atoi(direct.c_str() + 3))) {
                 std::printf("MENU inn: slept\n");
@@ -695,6 +727,8 @@ int CommandMenu(const fs::GameData& data, int slot, const std::string& out_dir, 
     } catch (const StopCapture&) {
     } catch (const game::QuitToTitle&) {
         std::printf("MENU quit to title\n");
+    } catch (const game::GameOver&) {
+        std::printf("MENU game over\n");
     }
     std::printf("MENU %d screen(s), area %d map %d\n", shot, field.Area(), field.MapIndex());
     return 0;

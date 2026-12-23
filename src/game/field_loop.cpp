@@ -2,18 +2,35 @@
 #include <SDL3/SDL.h>
 
 #include "core/input/keyboard.h"
+#include "core/video/vga.h"
 #include "game/engine.h"
 #include "game/field.h"
 #include "game/game_state.h"
+#include "game/screen_warp.h"
 
 namespace protocoss::game {
 
 void Field::Frame() {
     auto& kb = e_.Keyboard();
-    // 엔터: 메뉴 (0x00018DCC). 한 칸을 다 걸은 뒤에만 연다.
-    if (kb.Take(input::scan::kEnter) && step_ == 0 && menu_) {
-        menu_();
-        step_ = 0;
+    // 무작위 전투 (0x00013148 앞부분): 걷기 시작하면 세고, 칸에 멈춰 서면 확인한다
+    if (step_ != 0 && encounter_walk_ == 0 && encounter_on_) {
+        encounter_walk_ = 1;
+    }
+    if (step_ == 0 && encounter_on_) {
+        CheckEncounter();
+    }
+    // 엔터: 메뉴 (0x00018DCC). 한 칸을 다 걸은 뒤에만 연다. 메뉴 동안은 걸음을 세지 않는다.
+    if (kb.Take(input::scan::kEnter)) {
+        if (encounter_walk_ == 1) {
+            encounter_walk_ = 2;
+        }
+        if (step_ == 0 && menu_) {
+            menu_();
+            step_ = 0;
+        }
+        if (encounter_walk_ == 2) {
+            encounter_walk_ = 1;
+        }
     }
     // 스페이스: 바라보는 칸을 조사하고, 앞의 인물에게 말을 건다.
     if (kb.Take(input::scan::kSpace) && step_ == 0) {
@@ -27,7 +44,48 @@ void Field::Frame() {
     DrawSprites();
     FlipPanned();
     RestoreSprites();
-    // 무작위 전투 (0x0001303C) 는 6단계에서 옮긴다.
+}
+
+// 0x000124B4: 걸음이 다 되었으면 선 칸의 무리를 꺼내 (칸은 비운다) 싸운다
+void Field::CheckEncounter() {
+    if (encounter_steps != 0 || !battle_) {
+        return;
+    }
+    const int at = (player_x_ >> 3) + scroll_x_ - 1 + (scroll_y_ + (player_y_ >> 3)) * width_;
+    if (at < 0 || static_cast<std::size_t>(at) >= encounter_grid_.size()) {
+        return;
+    }
+    const int group = encounter_grid_[static_cast<std::size_t>(at)];
+    if (group == -1) {
+        return;
+    }
+    encounter_grid_[static_cast<std::size_t>(at)] = -1;
+    EncounterSpin();
+    battle_(group, 0);
+}
+
+// 0x0001217C: 화면이 네 조각으로 안쪽으로 줄어드는 동안 주인공이 돈다 (PEOPLE 0xB4 의 12프레임)
+void Field::EncounterSpin() {
+    auto& vga = e_.Vga();
+    const formats::ImageBank spin = LoadPeopleSet(0xB4);
+    ScreenWarp warp;
+    warp.Grab(vga, e_.DrawAt());
+    warp.SetWhole();
+    warp.RenderAll();
+    e_.PlaySfx(0x0E);
+    bool more = true;
+    for (int k = 0; k < 12; ++k) {
+        warp.Clear();
+        if (more) {
+            more = warp.StepShrink(0x11);
+        }
+        warp.CopyTo(vga, e_.DrawAt());
+        video::DrawPlanarSprite(vga, player_x_ + pan_px_, player_y_, spin.Item(static_cast<std::size_t>(k)), e_.DrawAt());
+        e_.Flip();
+    }
+    warp.Clear();
+    warp.CopyTo(vga, e_.DrawAt());
+    e_.Flip();
 }
 
 bool Field::TakeTileTick() {

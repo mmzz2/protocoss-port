@@ -36,6 +36,7 @@ public:
         std::function<void(int number, int kind)> shop;  // 0x10 (0x00029A1C)
         std::function<void(int number)> magic_shop;      // 0x0B (0x0002AA0C)
         std::function<bool(int number)> inn;             // 0x0C (0x0002B3CC): 잤으면 true
+        std::function<void(int group, int flag)> battle; // 0x06 (0x000122B0)
     };
     void SetShops(Shops shops) { shops_ = std::move(shops); }
 

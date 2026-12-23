@@ -85,6 +85,7 @@ public:
 
     // Watcom C 런타임의 rand() 와 같은 난수 (0x00067F1F)
     int Rand();
+    void Srand(std::uint32_t seed) { rand_state_ = seed; }  // 0x00067F43
 
     // ---- 글자 (0x00014274) ----
     // 조합형 문자열을 한 색으로 그린다. '/' 와 다음 한 글자는 줄바꿈(16픽셀). x 가 0x14F 를 넘으면 멈춘다.
@@ -113,6 +114,13 @@ public:
 
     // ---- 효과음 (0x0007F1B0, 재생 0x0002B6F0) ----
     void PlaySfx(int index);
+    // 효과음 하나를 지금 음량으로 (전투 효과음 BATEFF.DAT, 0x00065760)
+    void PlaySample(const audio::Pcm& pcm) { mixer_.Play(pcm, sfx_volume * 4); }
+    // COMMON.IMG 그림 (머리 없음)
+    const std::uint8_t* Portrait(int index) const;
+    // 페이드의 목표 팔레트 (6비트 768바이트, 0x0007FA40)
+    const std::uint8_t* TargetPalette() const { return palette_.data(); }
+    std::uint8_t* MutableTargetPalette() { return palette_.data(); }
 
     // ---- 음량 ----
     // 메뉴의 음량 단계 (0x0007B868: [0] 음악, [1] 효과음, 0~6). 세이브의 변수 298, 299 로 오간다.

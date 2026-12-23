@@ -42,7 +42,36 @@ public class ProtocossDecompile extends GhidraScript {
             if (target.isEmpty()) {
                 continue;
             }
-            if (target.startsWith("callers:0x")) {
+            if (target.startsWith("range:0x")) {
+                // range:0xA-0xB: 그 사이에 시작하는 함수 전부
+                String[] ab = target.substring(6).split("-");
+                Address a = toAddr(Long.parseLong(ab[0].substring(2), 16));
+                Address b = toAddr(Long.parseLong(ab[1].substring(2), 16));
+                for (Function f : currentProgram.getFunctionManager().getFunctions(a, true)) {
+                    if (f.getEntryPoint().compareTo(b) >= 0) {
+                        break;
+                    }
+                    functions.putIfAbsent(f, target);
+                }
+            } else if (target.startsWith("tree:0x")) {
+                // tree:0xA: 그 함수와 거기서 부르는 함수 전부 (재귀)
+                Function root = getFunctionContaining(toAddr(Long.parseLong(target.substring(7), 16)));
+                java.util.ArrayDeque<Function> todo = new java.util.ArrayDeque<>();
+                if (root != null) {
+                    todo.add(root);
+                }
+                while (!todo.isEmpty()) {
+                    Function f = todo.poll();
+                    if (functions.putIfAbsent(f, target) != null) {
+                        continue;
+                    }
+                    for (Function c : f.getCalledFunctions(monitor)) {
+                        if (!functions.containsKey(c)) {
+                            todo.add(c);
+                        }
+                    }
+                }
+            } else if (target.startsWith("callers:0x")) {
                 Function callee = getFunctionContaining(toAddr(Long.parseLong(target.substring(10), 16)));
                 if (callee != null) {
                     for (Function f : callee.getCallingFunctions(monitor)) {
