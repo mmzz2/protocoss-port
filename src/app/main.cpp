@@ -12,6 +12,8 @@
 #include <string>
 #include <thread>
 
+#include "app/settings.h"
+#include "app/touch_overlay.h"
 #include "core/audio/mixer.h"
 #include "core/fs/data_locator.h"
 #include "core/fs/game_data.h"
@@ -54,6 +56,9 @@ struct App {
     std::mutex front_mutex;
     protocoss::gfx::Framebuffer front;
     std::array<std::uint8_t, 768> front_dac{};
+
+    std::unique_ptr<protocoss::app::TouchOverlay> touch;
+    protocoss::app::Settings settings;
 
     Uint64 last_counter = 0;
     double retrace_accumulator = 0.0;
@@ -113,6 +118,12 @@ void Render(App& app) {
     SDL_SetRenderDrawColor(app.renderer, 0, 0, 0, 255);
     SDL_RenderClear(app.renderer);
     SDL_RenderTexture(app.renderer, app.screen, nullptr, nullptr);
+    if (app.touch) {
+        // 터치 조작은 창 좌표로 (양옆 여백까지) 그린다
+        SDL_SetRenderLogicalPresentation(app.renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
+        app.touch->Render(app.renderer);
+        SDL_SetRenderLogicalPresentation(app.renderer, kLogicalWidth, kLogicalHeight, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    }
     SDL_RenderPresent(app.renderer);
 }
 
@@ -125,6 +136,9 @@ void SetPaused(App& app, bool paused) {
     app.paused = paused;
     app.mixer.SetPaused(paused);
     app.keyboard.ReleaseAll();
+    if (app.touch) {
+        app.touch->ReleaseAll();
+    }
     ResetClock(app);
 }
 
@@ -133,6 +147,7 @@ void SetPaused(App& app, bool paused) {
 SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
     SDL_SetAppMetadata("Protocoss", PROTOCOSS_VERSION, "protocoss-port");
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");  // 뒤로 가기는 앱을 닫지 않고 Esc 로 보낸다
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
@@ -190,6 +205,13 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
     }
     SDL_SetTextureScaleMode(app->screen, SDL_SCALEMODE_NEAREST);
 
+    app->settings = protocoss::app::Settings::Load(app->save_dir);
+    app->touch = std::make_unique<protocoss::app::TouchOverlay>(app->keyboard);
+    app->touch->SetMode(static_cast<protocoss::app::TouchMode>(app->settings.touch_mode));
+#if defined(SDL_PLATFORM_ANDROID)
+    app->touch->SetActive(true);  // 휴대 기기는 처음부터 보인다. 데스크톱은 손가락이 닿으면 보인다.
+#endif
+
     app->mixer.Open();
     if (app->data->Valid()) {
         StartGame(*app);
@@ -215,6 +237,18 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
             break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             app.keyboard.ReleaseAll();
+            if (app.touch) {
+                app.touch->ReleaseAll();
+            }
+            break;
+        case SDL_EVENT_FINGER_DOWN:
+        case SDL_EVENT_FINGER_MOTION:
+        case SDL_EVENT_FINGER_UP:
+        case SDL_EVENT_FINGER_CANCELED:
+            if (app.touch && app.touch->HandleEvent(app.renderer, *event)) {
+                app.settings.touch_mode = static_cast<int>(app.touch->Mode());
+                app.settings.Save(app.save_dir);
+            }
             break;
         case SDL_EVENT_KEY_DOWN:
         case SDL_EVENT_KEY_UP: {

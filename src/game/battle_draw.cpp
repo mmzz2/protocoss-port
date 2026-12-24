@@ -18,9 +18,7 @@ namespace {
 constexpr int kBounce[20] = {20, 16, 12, 8, 4, 0, 4, 8, 12, 16, 20, 24, 26, 26, 24, 20, 22, 24, 20, 20};
 
 // BAT-MENU.SPR 그림 번호
-constexpr int kOrbGauge = 0x10;    // + 구슬 + 단계 (0~9)
 constexpr int kStatusLabels = 0x46;
-constexpr int kStatusEdge = 0x47;
 constexpr int kFaceFrame = 0x4A;
 constexpr int kNoOrb = 0x4D;
 

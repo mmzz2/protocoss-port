@@ -19,7 +19,8 @@ std::uint8_t ToDosScancode(SDL_Scancode sc) {
     }
     switch (sc) {
         case SDL_SCANCODE_0: return 0x0B;
-        case SDL_SCANCODE_ESCAPE: return 0x01;
+        case SDL_SCANCODE_ESCAPE:
+        case SDL_SCANCODE_AC_BACK: return 0x01;  // 안드로이드 뒤로 가기
         case SDL_SCANCODE_MINUS: return 0x0C;
         case SDL_SCANCODE_EQUALS: return 0x0D;
         case SDL_SCANCODE_BACKSPACE: return 0x0E;

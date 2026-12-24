@@ -295,7 +295,7 @@ int OplMusic::Step() {
                         SetVoiceVolume(voice, arg(0));
                         break;
                     case 3:
-                        if (arg(0) < song_->instruments.size()) {  // 원본은 표 밖도 읽는다
+                        if (static_cast<std::size_t>(arg(0)) < song_->instruments.size()) {  // 원본은 표 밖도 읽는다
                             SetTimbre(voice, song_->instruments[arg(0)].data());
                         }
                         break;

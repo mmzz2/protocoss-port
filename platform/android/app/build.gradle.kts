@@ -5,6 +5,7 @@
 //   personal : 빌드할 때 private/protocoss/ 의 원본 데이터를 에셋으로 넣는다. 본인 기기 전용, 배포하지 않는다
 
 import java.net.URI
+import java.util.zip.ZipFile
 import java.security.MessageDigest
 import java.util.Properties
 import javax.inject.Inject
@@ -89,7 +90,7 @@ abstract class SyncGameData : DefaultTask() {
             isCaseSensitive = false
             duplicatesStrategy = DuplicatesStrategy.INCLUDE
             from(game) {
-                include("DATA/**", "GRP/**", "MAP/**", "S&W/**", "HANGUL.FNT", "ENGLISH.FNT")
+                include("DATA/**", "GRP/**", "MAP/**", "S&W/**", "HANGUL.FNT", "ENGLISH.FNT", "PROTOCOS.FNT", "ENDING.EXE")
                 exclude("DATA/SAVE*.DAT", "**/*.bak")
             }
             from(game.resolve("ORIData")) {
@@ -192,7 +193,37 @@ androidComponents {
         variant.sources.java?.addStaticSourceDirectory(
             sdlSourceDir.resolve("android-project/app/src/main/java").path)
     }
+    onVariants(selector().withFlavor("edition" to "pub")) { variant ->
+        // 원본 판본 대조용 해시 목록 (파일 이름·크기·해시만): data/manifest.json
+        variant.sources.assets?.addStaticSourceDirectory(repoRoot.resolve("data").path)
+    }
     onVariants(selector().withFlavor("edition" to "personal")) { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(syncPersonalGameData, SyncGameData::outputDir)
     }
 }
+
+// ---------------------------------------------------------------------------
+// 공개판 APK 검사: 원본 유래 파일이 들어가지 않았는지 확인한다 (docs/02-porting-plan.md 3.4절).
+// 에셋에는 manifest.json 만 있어야 하고, 원본 데이터의 확장자를 가진 항목이 있으면 실패한다.
+// ---------------------------------------------------------------------------
+val checkPubApk = tasks.register("checkPubApk") {
+    description = "Fails if a pub APK contains files derived from the original game"
+    val apkDir = layout.buildDirectory.dir("outputs/apk/pub")
+    inputs.files(fileTree(apkDir) { include("**/*.apk") }).optional()
+    doLast {
+        val banned = Regex("""(?i)\.(vis|fnt|mfa|eff|map|soc|mda|sda|lst|gup|g&m|spr|img|ani|pal|dat|mov|exe|fxp|grp)$""")
+        val apks = apkDir.get().asFile.walkTopDown().filter { it.isFile && it.extension == "apk" }.toList()
+        for (apk in apks) {
+            val bad = ZipFile(apk).use { zip ->
+                zip.entries().asSequence().map { it.name }
+                    .filter { it.startsWith("assets/") && (it.startsWith("assets/game/") || banned.containsMatchIn(it)) }
+                    .toList()
+            }
+            if (bad.isNotEmpty()) {
+                throw GradleException("${apk.name} contains original game files: ${bad.take(10)}")
+            }
+            logger.lifecycle("checkPubApk: ${apk.name} OK")
+        }
+    }
+}
+tasks.matching { it.name.startsWith("assemblePub") }.configureEach { finalizedBy(checkPubApk) }
