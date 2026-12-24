@@ -434,7 +434,12 @@ void Field::AfterBattle(int flag) {
         }
     }
     if (encounter_ward != 0 && --encounter_ward == 0) {
-        SDL_Log("field: encounter ward wore off (0x00012114 is not implemented yet)");
+        // 0x00012114: 짐승 쫓는 향이 다하면 무작위 전투 걸음 수 기준을 걷기 속도에 맞게 되돌린다
+        if (speed_ == 1) {
+            encounter_base = 200;
+        } else if (speed_ == 2) {
+            encounter_base = 100;
+        }
     }
     encounter_steps = encounter_base;  // 0x0007E042 = 0x00071570
 }

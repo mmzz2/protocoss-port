@@ -62,7 +62,13 @@ struct App {
 
 void Present(App& app) {
     std::lock_guard<std::mutex> lock(app.front_mutex);
-    app.vga.CaptureVisible(app.front.Pixels());
+    if (app.vga.HiRes()) {
+        app.front.Resize(protocoss::video::Vga::kHiResWidth, protocoss::video::Vga::kHiResHeight);
+        std::copy_n(app.vga.HiResPixels(), app.front.Width() * app.front.Height(), app.front.Pixels());
+    } else {
+        app.front.Resize(kScreenWidth, kScreenHeight);
+        app.vga.CaptureVisible(app.front.Pixels());
+    }
     app.front_dac = app.vga.Dac();
 }
 
@@ -85,7 +91,19 @@ void StartGame(App& app) {
 void Render(App& app) {
     void* pixels = nullptr;
     int pitch = 0;
-    if (SDL_LockTexture(app.screen, nullptr, &pixels, &pitch)) {
+    {
+        // 화면 크기가 바뀌면 (엔딩의 640x480) 텍스처를 다시 만든다. 둘 다 4:3 이라 표시 영역은 같다.
+        std::lock_guard<std::mutex> lock(app.front_mutex);
+        float tw = 0, th = 0;
+        SDL_GetTextureSize(app.screen, &tw, &th);
+        if (static_cast<int>(tw) != app.front.Width() || static_cast<int>(th) != app.front.Height()) {
+            SDL_DestroyTexture(app.screen);
+            app.screen = SDL_CreateTexture(app.renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING,
+                                           app.front.Width(), app.front.Height());
+            SDL_SetTextureScaleMode(app.screen, SDL_SCALEMODE_NEAREST);
+        }
+    }
+    if (app.screen && SDL_LockTexture(app.screen, nullptr, &pixels, &pitch)) {
         std::lock_guard<std::mutex> lock(app.front_mutex);
         protocoss::gfx::Palette palette;
         palette.LoadVga6(app.front_dac.data());

@@ -28,6 +28,11 @@ void Vga::SetDac(int index, std::uint8_t r, std::uint8_t g, std::uint8_t b) {
     dac_[index * 3 + 2] = b & 0x3F;
 }
 
+void Vga::SetHiRes(bool on) {
+    hires_on_ = on;
+    hires_.assign(on ? static_cast<std::size_t>(kHiResWidth) * kHiResHeight : 0, 0);
+}
+
 void Vga::CaptureVisible(std::uint8_t* out) const {
     for (int y = 0; y < kVisibleHeight; ++y) {
         const std::uint32_t row = start_ + static_cast<std::uint32_t>(y) * kRowBytes;

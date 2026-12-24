@@ -11,14 +11,13 @@ if(PROTOCOSS_YMFM_SOURCE_DIR)
     set(protocoss_ymfm_dir "${PROTOCOSS_YMFM_SOURCE_DIR}")
 else()
     include(FetchContent)
+    # SOURCE_SUBDIR 에 CMakeLists 가 없으므로 받기만 하고, 빌드 대상은 아래에서 직접 만든다
     FetchContent_Declare(ymfm
         URL "https://github.com/aaronsgiles/ymfm/archive/${PROTOCOSS_YMFM_COMMIT}.tar.gz"
         URL_HASH "SHA256=${PROTOCOSS_YMFM_SHA256}"
-        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
-    FetchContent_GetProperties(ymfm)
-    if(NOT ymfm_POPULATED)
-        FetchContent_Populate(ymfm)
-    endif()
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        SOURCE_SUBDIR protocoss-no-cmake)
+    FetchContent_MakeAvailable(ymfm)
     set(protocoss_ymfm_dir "${ymfm_SOURCE_DIR}")
 endif()
 

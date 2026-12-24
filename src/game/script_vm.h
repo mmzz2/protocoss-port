@@ -48,7 +48,6 @@ private:
     std::uint16_t Word();
     std::uint16_t Value(std::uint16_t operand);  // 0x8000 이면 변수
     void SkipString();
-    void Unimplemented(std::uint8_t op, const char* name);
     void JoinParty(int n);   // 0x0D
     void LeaveParty(int n);  // 0x13
     void CheckOrbs();        // 0x04
@@ -64,7 +63,6 @@ private:
     std::vector<std::uint16_t> stack_;  // 0x0007E4F8
     bool change_pending_ = false;       // 0x000715B4
     int next_area_ = 0;
-    std::set<std::uint8_t> reported_;
     Shops shops_;
 };
 

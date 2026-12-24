@@ -90,6 +90,7 @@ public:
     // ---- 글자 (0x00014274) ----
     // 조합형 문자열을 한 색으로 그린다. '/' 와 다음 한 글자는 줄바꿈(16픽셀). x 가 0x14F 를 넘으면 멈춘다.
     void DrawText(int x, int y, const std::string& johab, std::uint8_t color, std::uint32_t page);
+    const formats::Font& GameFont() const { return *font_; }
     // 검은 그림자(+1, +1)를 깔고 그린다 (0x00014398, 대화창 이름)
     void DrawTextShadow(int x, int y, const std::string& johab, std::uint8_t color, std::uint32_t page);
     // 그림자 글자를 limit 바이트를 넘을 때마다 다음 줄(16픽셀)로 넘기며 쓴다. '/' 는 글자로 쓴다 (0x000144F0)
@@ -133,7 +134,7 @@ public:
 
     // ---- 음악 (S&W/*.MFA, 0x0002B650 로 읽어 0x00066025 로 연주) ----
     // name 은 S&W 안의 파일 이름. 곡이 바뀌면 처음부터, 끝나면 되풀이한다.
-    void PlayMusic(const std::string& name);
+    void PlayMusic(const std::string& name, bool loop = true);
     void PlayMusic(int index);  // S%04d.MFA
     void StopMusic();           // 0x00066067
     // 키보드 인터럽트가 마지막으로 누른 키 (0x00071520) 를 지우고, 아무 키나 눌릴 때까지 기다린다

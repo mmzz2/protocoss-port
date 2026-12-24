@@ -27,8 +27,9 @@ public:
     // OPL2 의 출력 샘플률 (3579545 Hz / 72)
     static int SampleRate();
 
-    // 0x000612CA: 지금 곡을 멈추고 새 곡을 처음부터 (끝나면 처음으로 돌아간다)
-    void Play(formats::Mfa song);
+    // 0x000612CA: 지금 곡을 멈추고 새 곡을 처음부터. loop 면 끝나서 처음으로 돌아가고 (본 게임은 언제나),
+    // 아니면 끝에서 멈춘다 (엔딩의 END.MFA).
+    void Play(formats::Mfa song, bool loop = true);
     // 0x00066067: 모든 음을 끈다
     void Stop();
     // 0x00066368: 전체 음량 0~127
@@ -87,6 +88,7 @@ private:
     std::size_t pos_ = 0;     // 0x00076E94
     std::uint32_t delay_ = 1; // 0x00072248
     bool enabled_ = false;    // 0x00072238
+    bool loop_ = true;        // 0x00076EA4
     std::uint16_t divisor_ = 0;  // 0x00072246 (0 이면 65536)
     std::uint64_t pit_phase_ = 0;
 

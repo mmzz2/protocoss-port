@@ -22,6 +22,14 @@ void Palette::LoadVga6(const std::uint8_t* data) {
     }
 }
 
+void Framebuffer::Resize(int width, int height) {
+    if (width != width_ || height != height_) {
+        width_ = width;
+        height_ = height;
+        pixels_.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0);
+    }
+}
+
 void Framebuffer::Clear(std::uint8_t index) {
     std::fill(pixels_.begin(), pixels_.end(), index);
 }
@@ -34,9 +42,9 @@ void Framebuffer::ConvertToXrgb8888(const Palette& palette, void* dst, int pitch
     }
     auto* row = static_cast<std::uint8_t*>(dst);
     const std::uint8_t* src = pixels_.data();
-    for (int y = 0; y < kScreenHeight; ++y) {
+    for (int y = 0; y < height_; ++y) {
         auto* out = reinterpret_cast<std::uint32_t*>(row);
-        for (int x = 0; x < kScreenWidth; ++x) {
+        for (int x = 0; x < width_; ++x) {
             out[x] = lut[*src++];
         }
         row += pitch;

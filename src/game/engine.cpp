@@ -367,7 +367,7 @@ void Engine::SetMusicVolume(int volume) {
     mixer_.Music().SetVolume(volume);
 }
 
-void Engine::PlayMusic(const std::string& name) {
+void Engine::PlayMusic(const std::string& name, bool loop) {
     auto file = data_.Read(".\\S&W\\" + name);
     auto song = file ? formats::Mfa::Parse(*file) : std::nullopt;
     if (!song) {
@@ -375,7 +375,7 @@ void Engine::PlayMusic(const std::string& name) {
         StopMusic();
         return;
     }
-    mixer_.Music().Play(std::move(*song));
+    mixer_.Music().Play(std::move(*song), loop);
     mixer_.Music().SetVolume(music_output_volume_);
 }
 

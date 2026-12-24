@@ -44,11 +44,21 @@ public:
     // 지금 화면에 보이는 320x200 을 인덱스 색으로 꺼낸다.
     void CaptureVisible(std::uint8_t* out) const;
 
+    // ---- SVGA 640x480 256색 선형 화면 (엔딩 ENDING.EXE 가 쓴다) ----
+    static constexpr int kHiResWidth = 640;
+    static constexpr int kHiResHeight = 480;
+    void SetHiRes(bool on);
+    bool HiRes() const { return hires_on_; }
+    std::uint8_t* HiResPixels() { return hires_.data(); }
+    const std::uint8_t* HiResPixels() const { return hires_.data(); }
+
 private:
     std::vector<std::uint8_t> vram_;
     std::array<std::uint8_t, 768> dac_{};
     std::uint32_t start_ = 0;
     int panning_ = 0;
+    bool hires_on_ = false;
+    std::vector<std::uint8_t> hires_;
 };
 
 // 원본 그리기 함수. 좌표는 원본과 같은 가상 화면 좌표(보이는 영역 원점 = (16, 16)), page 는 VRAM 주소.

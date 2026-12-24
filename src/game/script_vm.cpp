@@ -8,6 +8,8 @@
 #include "game/engine.h"
 #include "game/field.h"
 #include "game/game_state.h"
+#include "game/menu.h"
+#include "game/scenes/ending.h"
 
 namespace protocoss::game {
 
@@ -25,22 +27,6 @@ void GainSummon(Engine& e, GameState& state, int kind, int level) {
     state.Mem8(base) = 1;
     state.Mem8(base + 0x24) = static_cast<std::uint8_t>(level);
 }
-
-namespace {
-
-// 아직 옮기지 않은 명령의 피연산자 형식 (w = 워드, s = 문자열). docs/formats/script.md 와 같다.
-struct PendingOp {
-    std::uint8_t op;
-    const char* name;
-    const char* form;
-};
-constexpr PendingOp kPending[] = {
-    {0x07, "run_external", ""},
-    {0x1A, "play_vis", "swww"},
-    {0x1B, "panorama", ""},
-};
-
-}  // namespace
 
 void ScriptVm::LoadArea(int area) {
     field_.LoadArea(area);
@@ -71,12 +57,6 @@ void ScriptVm::SkipString() {
         ++ip_;
     }
     ++ip_;
-}
-
-void ScriptVm::Unimplemented(std::uint8_t op, const char* name) {
-    if (reported_.insert(op).second) {
-        SDL_Log("script: opcode %02X (%s) not implemented yet, skipped", op, name);
-    }
 }
 
 // 동료 레코드 (0x0007EB10 + n x 0x99) 안의 위치
@@ -268,6 +248,20 @@ bool ScriptVm::Step() {
                                    script_->body.begin() + static_cast<std::ptrdiff_t>(ip_ - 1)));
             return true;
         }
+        case 0x1A: {  // VIS 재생: 파일 이름, 장면 간격 (BIOS 틱), 곡, 필드로 돌아오기
+            const std::size_t start = ip_;
+            SkipString();
+            const std::string name(script_->body.begin() + static_cast<std::ptrdiff_t>(start),
+                                   script_->body.begin() + static_cast<std::ptrdiff_t>(ip_ - 1));
+            const int ticks = Value(Word());
+            const int music = Value(Word());
+            const int restore = Value(Word());
+            field_.PlayVis(name, ticks, music, restore != 0);
+            return true;
+        }
+        case 0x1B:
+            field_.Panorama();
+            return true;
         case 0x18:
             field_.CloseTextBox();
             return true;
@@ -345,6 +339,17 @@ bool ScriptVm::Step() {
         case 0x05:
             CheckK();
             return true;
+        case 0x07:  // 0x00010028: 어두워지며 음악을 줄이고 ENDING.EXE 를 실행한 뒤 게임을 끝낸다
+            for (int step = 0x40; step >= 0; --step) {
+                if (e_.faded_in) {
+                    e_.SetDacFraction(step, 0x40);
+                }
+                e_.SetMusicVolume(e_.music_volume * step >> 6);
+            }
+            e_.StopMusic();
+            RunEnding(e_);
+            e_.Vga().ClearVram();
+            throw QuitToTitle();  // 원본은 DOS 로 나간다. 포트는 타이틀로 돌아간다.
         case 0x08:
             e_.FadeIn();
             return true;
@@ -425,19 +430,6 @@ bool ScriptVm::Step() {
             return true;
         default:
             break;
-    }
-    for (const PendingOp& p : kPending) {
-        if (p.op == op) {
-            for (const char* f = p.form; *f; ++f) {
-                if (*f == 'w') {
-                    Word();
-                } else {
-                    SkipString();
-                }
-            }
-            Unimplemented(op, p.name);
-            return true;
-        }
     }
     throw EngineError("unknown script opcode " + std::to_string(op));
 }

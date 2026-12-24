@@ -15,6 +15,7 @@
 | [battle.md](battle.md) | 전투 파일 (`MON_GRP`, `BACK.DAT`, `USER.ANI`, `BATxyy.MAP` 등), 게이지, 피해, 마법, 소환수 | 확정 |
 | [save.md](save.md) | `DATA/START.DAT`, `DATA/SAVEn.DAT` 세이브 | 확정 (동료 기록의 칸 일부는 전투에서) |
 | [mfa.md](mfa.md) | `S&W/*.MFA` 음악, OPL2 드라이버 | 확정 |
+| [cutscene.md](cutscene.md) | 프롤로그(`PRO0.DAT`, `PRO*.VIS`), 엔딩(`END.MOV`, `#*.VIS`), 스크립트 VIS·파노라마 | 확정 |
 
 애니메이션 정의(`ANI`)는 [battle.md](battle.md)에 적었다. 효과음(`EFF`)은 [03-engine.md](../03-engine.md#5-소리)에 적었다([02-porting-plan.md](../02-porting-plan.md#5-단계별-로드맵)).
 
