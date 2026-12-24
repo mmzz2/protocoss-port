@@ -877,7 +877,9 @@ void Menu::Cast(int index, int slot) {
         }
         Sfx(0x0F);
         DrawCastEffect(target, 0x0D);
-        SetM16(caster, 0x13, static_cast<std::uint16_t>(M16(caster, 0x13) - MagicByte(spell, 0x19)));
+        if (!e_.CheatOn(Cheat::kInfiniteMp)) {
+            SetM16(caster, 0x13, static_cast<std::uint16_t>(M16(caster, 0x13) - MagicByte(spell, 0x19)));
+        }
         const int t = PartyId(target);
         const auto heal = [&](int id, int amount) {
             SetM16(id, 0x0F, static_cast<std::uint16_t>(M16(id, 0x0F) + amount));

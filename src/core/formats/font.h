@@ -4,6 +4,8 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace protocoss::formats {
@@ -33,5 +35,9 @@ int JohabJongIndex(int v);
 int ChoBul(int jung, bool has_jong);
 int JungBul(int cho, bool has_jong);
 int JongBul(int jung);
+
+// UTF-8 을 원본 글꼴이 쓰는 조합형으로 바꾼다 (포트가 더한 화면의 글자용). 한글 음절과 ASCII 만 옮기고
+// 나머지 글자는 '?' 로 둔다. 가운뎃점(U+00B7)은 ASCII 가 없어 '.' 으로 쓴다.
+std::string Utf8ToJohab(std::string_view utf8);
 
 }  // namespace protocoss::formats

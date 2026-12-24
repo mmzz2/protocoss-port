@@ -1028,7 +1028,9 @@ void Battle::Strike() {
         if (hand == 0 ? cost <= mp : cost < mp) {  // 원본은 두 손의 비교가 다르다
             PartySpell(spell);
             MonsterDeaths(2);
-            SetP16(pc_turn_, 0x936F, PU(pc_turn_, 0x936F) - cost);
+            if (!e_.CheatOn(Cheat::kInfiniteMp)) {
+                SetP16(pc_turn_, 0x936F, PU(pc_turn_, 0x936F) - cost);
+            }
         }
     }
     weapon_ = 0xFF;
@@ -1057,7 +1059,9 @@ void Battle::ArmorSpell(int slot) {
     const std::uint8_t* rec = e_.WeaponRecord(P(pc_turn_)[0x93E4 + slot]);
     if (rec && rec[0x35] != 0xFF) {
         PartySpell(9);
-        SetP16(pc_turn_, 0x936F, PU(pc_turn_, 0x936F) - cost);
+        if (!e_.CheatOn(Cheat::kInfiniteMp)) {
+            SetP16(pc_turn_, 0x936F, PU(pc_turn_, 0x936F) - cost);
+        }
     }
 }
 
@@ -1104,7 +1108,7 @@ int Battle::MemberDamage(int m) {
     if (atk < MI(m, 0x6F)) {
         return 0;
     }
-    atk -= MI(m, 0x6F);
+    atk = Boost(atk - MI(m, 0x6F));
     if (MI(m, 0x4F) < atk) {
         atk = MI(m, 0x4F);
         SetMI(m, 0x4F, 0);

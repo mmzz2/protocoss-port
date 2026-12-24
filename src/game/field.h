@@ -113,6 +113,7 @@ public:
     // 무작위 전투: 걸은 시간(타이머 틱)이 다 되면 (0x0007E042, 기준 0x00071570) 멈춰 선 칸의 무리와 싸운다.
     // 퇴치 향은 남은 전투 수 (0x00071576).
     int encounter_steps = 0;
+    bool skip_encounter_ = false;  // 치트: 무작위 전투 절반 (field_loop.cpp)
     int encounter_base = 200;
     int encounter_ward = 0;
 

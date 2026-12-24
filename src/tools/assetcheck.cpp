@@ -13,6 +13,11 @@
 //       누른다. 몬스터 행동·마법·연출에서 엔진 오류가 나는지 본다.
 //   protocoss-assetcheck sweep-spell <원본 폴더> <무리> [출력 폴더]
 //       마법 87개를 하나씩 첫 동료가 한 번, 몬스터가 한 번 쓰게 하고 그 무리와 싸운다.
+//   protocoss-assetcheck cheat-battle <원본 폴더> start|save0 <무리> [마법] [출력 폴더]
+//       치트 확인용: 새 게임(START.DAT) 또는 SAVE0 의 동료로, 체력을 올리지 않고 한 번 싸운다. 앞뒤의
+//       돈·경험치·체력·마력을 적는다.
+//   protocoss-assetcheck settings-screen <원본 폴더> <출력.ppm> [아래로 옮길 줄 수]
+//       포트 설정 화면을 소프트웨어 렌더러로 그린다 (글자와 배치 확인)
 //   protocoss-assetcheck gamepad
 //       SDL 가상 게임패드로 앱의 게임패드 키 배치를 확인한다 (데이터 필요 없음)
 //   protocoss-assetcheck title-input <원본 폴더>
@@ -24,6 +29,8 @@
 //   protocoss-assetcheck menu <원본 폴더> <세이브 칸> <출력 폴더> <쓰기 폴더> <키 목록>
 //       세이브를 불러와 필드에 들어간 뒤 키 목록대로 누른다. 's' 마다 화면을 PPM 으로 쓴다.
 //       세이브 칸이 -1 이면 타이틀부터 게임 흐름 전체를 돈다.
+//
+// 환경 변수 PROTOCOSS_CHEATS=<비트 묶음> 을 주면 치트(game/cheats.h)를 켠 채로 돈다.
 //
 // 출력은 원본에서 나온 것이므로 work/ 아래에 둔다.
 #include <SDL3/SDL.h>
@@ -39,6 +46,7 @@
 #include <vector>
 
 #include "app/gamepad_input.h"
+#include "app/settings_screen.h"
 #include "core/audio/mixer.h"
 #include "core/formats/font.h"
 #include "core/formats/image_bank.h"
@@ -119,6 +127,12 @@ void CheckBank(const fs::GameData& data, const char* path, const char* kind, boo
 }
 
 // MFA 를 OPL2 로 seconds 초 동안 연주해 16비트 모노 WAV 로 쓴다 (귀로 원본 녹음과 비교한다)
+// 치트 비트 묶음 (game/cheats.h). 환경 변수 PROTOCOSS_CHEATS 로 준다: 치트를 켠 채로 같은 검사를 돌린다.
+std::uint32_t CheatsFromEnv() {
+    const char* v = SDL_getenv("PROTOCOSS_CHEATS");
+    return v ? static_cast<std::uint32_t>(std::strtoul(v, nullptr, 0)) : 0;
+}
+
 int CommandMusic(const fs::GameData& data, const std::string& name, const std::string& out_path, int seconds) {
     auto file = data.Read("S&W/" + name);
     auto song = file ? formats::Mfa::Parse(*file) : std::nullopt;
@@ -239,6 +253,7 @@ int CommandTitle(const fs::GameData& data, const char* out_path, int retraces) {
         }
     });
     game::Engine engine(data, vga, keyboard, mixer, clock);
+    engine.SetCheats(CheatsFromEnv());
     try {
         engine.Init();
         game::RunTitle(engine);
@@ -295,6 +310,26 @@ int CommandSelfTest() {
     const auto r = clock.Retraces();
     expect(r >= 4 && r <= 8, "two BIOS ticks take 4..8 retraces");
 
+    // UTF-8 -> 조합형: 한글 음절 11172자가 글꼴의 자모 번호로 돌아오는가
+    bool johab_ok = true;
+    for (std::uint32_t s = 0; s < 11172 && johab_ok; ++s) {
+        const std::uint32_t cp = 0xAC00 + s;
+        const char utf8[4] = {static_cast<char>(0xE0 | (cp >> 12)), static_cast<char>(0x80 | ((cp >> 6) & 0x3F)),
+                              static_cast<char>(0x80 | (cp & 0x3F)), 0};
+        const std::string j = formats::Utf8ToJohab(utf8);
+        if (j.size() != 2) {
+            johab_ok = false;
+            break;
+        }
+        const auto hi = static_cast<std::uint8_t>(j[0]);
+        const auto lo = static_cast<std::uint8_t>(j[1]);
+        johab_ok = formats::JohabChoIndex((hi >> 2) & 0x1F) == static_cast<int>(s / 588) + 1 &&
+                   formats::JohabJungIndex(((hi & 3) << 3) | (lo >> 5)) == static_cast<int>(s / 28 % 21) + 1 &&
+                   formats::JohabJongIndex(lo & 0x1F) == static_cast<int>(s % 28);
+    }
+    expect(johab_ok, "utf-8 to johab round trip");
+    expect(formats::Utf8ToJohab("A1") == "A1", "utf-8 to johab keeps ascii");
+
     std::printf(failures ? "SELFTEST FAILED (%d)\n" : "SELFTEST OK\n", failures);
     return failures ? 1 : 0;
 }
@@ -319,6 +354,7 @@ int CommandTitleInput(const fs::GameData& data) {
         }
     });
     game::Engine engine(data, vga, keyboard, mixer, clock);
+    engine.SetCheats(CheatsFromEnv());
     try {
         engine.Init();
         const auto choice = game::RunTitle(engine);
@@ -414,6 +450,7 @@ int CommandNewGame(const fs::GameData& data, const char* out_path, const char* f
         ++frame;
     });
     game::Engine engine(data, vga, keyboard, mixer, clock);
+    engine.SetCheats(CheatsFromEnv());
     engine.Init();
     auto state = game::GameState::Parse(engine.ReadOrThrow(".\\DATA\\start.dat"));
     if (!state) {
@@ -448,6 +485,7 @@ int CommandWalk(const fs::GameData& data, int area, int map) {
     system::RetraceClock clock;
     clock.SetAutoAdvance(true);
     game::Engine engine(data, vga, keyboard, mixer, clock);
+    engine.SetCheats(CheatsFromEnv());
     engine.Init();
     game::Field field(engine);
     clock.SetTickHook([&field] { field.OnTimerTick(); });
@@ -535,6 +573,7 @@ int CommandEvent(const fs::GameData& data, int param, const std::string& out_dir
         }
     });
     game::Engine engine(data, vga, keyboard, mixer, clock);
+    engine.SetCheats(CheatsFromEnv());
     engine.Init();
     auto state = game::GameState::Parse(engine.ReadOrThrow(".\\DATA\\start.dat"));
     game::Field field(engine);
@@ -580,6 +619,7 @@ int CommandNotice(const fs::GameData& data, const std::string& out_dir) {
         }
     });
     game::Engine engine(data, vga, keyboard, mixer, clock);
+    engine.SetCheats(CheatsFromEnv());
     engine.Init();
     auto state = game::GameState::Parse(engine.ReadOrThrow(".\\DATA\\start.dat"));
     game::Field field(engine);
@@ -713,6 +753,7 @@ int CommandMenu(const fs::GameData& data, int slot, const std::string& out_dir, 
         }
     });
     game::Engine engine(data, vga, keyboard, mixer, clock);
+    engine.SetCheats(CheatsFromEnv());
     if (slot < 0) {
         // 타이틀부터 게임 흐름 전체 (CONTINUE 확인용)
         started = true;
@@ -849,6 +890,7 @@ std::string SweepOne(const fs::GameData& data, int area, int event, int param, i
         }
     });
     game::Engine engine(data, vga, keyboard, mixer, clock);
+    engine.SetCheats(CheatsFromEnv());
     engine.Init();
     auto file = data.Read(".\\DATA\\START.DAT");
     auto state = file ? game::GameState::Parse(std::move(*file)) : std::nullopt;
@@ -919,7 +961,8 @@ std::string SweepOne(const fs::GameData& data, int area, int event, int param, i
 
 // 무리 하나와 싸운다. 결과: WON, LOST, LIMIT, EMPTY, ERROR
 std::string SweepBattleOne(const fs::GameData& data, int group, std::uint64_t limit, const std::string& out_dir,
-                           int party_spell = -1, int monster_spell = -1) {
+                           int party_spell = -1, int monster_spell = -1, bool boost_hp = true,
+                           std::string* report = nullptr, bool new_game = false) {
     video::Vga vga;
     input::Keyboard keyboard;
     audio::Mixer mixer;
@@ -944,12 +987,30 @@ std::string SweepBattleOne(const fs::GameData& data, int group, std::uint64_t li
         }
     });
     game::Engine engine(data, vga, keyboard, mixer, clock);
+    engine.SetCheats(CheatsFromEnv());
     engine.Init();
     const game::SaveStore store("", &data);
-    auto file = store.Read(0);
+    auto file = new_game ? data.Read(".\\DATA\\START.DAT") : store.Read(0);
     auto state = file ? game::GameState::Parse(std::move(*file)) : std::nullopt;
-    if (!state) return "ERROR no SAVE0.DAT";
-    for (int m = 0; m < 11; ++m) {  // 동료 체력 9999 (0x0007EB10 + m x 0x99, +0x0F 체력, +0x11 최대)
+    if (!state) return "ERROR no save";
+    // 동료 기록 0x0007EB10 + m x 0x99: +0x0A 파티에 있음, +0x0B 다음 레벨까지 경험치, +0x0F 체력, +0x13 마력,
+    // +0x31 레벨. 치트 확인용으로 앞뒤 값을 적는다.
+    const auto snapshot = [&](const char* tag) {
+        if (!report) return;
+        char line[160];
+        std::snprintf(line, sizeof(line), "%s money=%u", tag, state->Mem32(0x7EA34));
+        *report += line;
+        for (int m = 0; m < 11; ++m) {
+            const std::uint32_t base = 0x7EB10 + 0x99 * static_cast<std::uint32_t>(m);
+            if (state->Mem8(base + 0x0A) != 1) continue;
+            std::snprintf(line, sizeof(line), " [%d lv%d exp%d hp%d mp%d]", m, state->Mem8(base + 0x31),
+                          static_cast<int>(state->Mem32(base + 0x0B)), state->Mem8(base + 0x0F) | (state->Mem8(base + 0x10) << 8),
+                          state->Mem8(base + 0x13) | (state->Mem8(base + 0x14) << 8));
+            *report += line;
+        }
+        *report += "\n";
+    };
+    for (int m = 0; m < 11 && boost_hp; ++m) {  // 동료 체력 9999 (+0x0F 체력, +0x11 최대)
         const std::uint32_t base = 0x7EB10 + 0x99 * static_cast<std::uint32_t>(m);
         if (state->Mem8(base + 0x0A) != 1) continue;
         for (std::uint32_t off : {0x0Fu, 0x11u}) {
@@ -984,9 +1045,15 @@ std::string SweepBattleOne(const fs::GameData& data, int group, std::uint64_t li
         if (!game::MonsterGroupExists(engine, group)) {
             return "EMPTY";  // 쓰지 않는 칸 (원본은 이 무리로 싸우면 DOS 로 나간다)
         }
+        snapshot("before");
+        const auto t0 = clock.Retraces();
         field.BeforeBattle();
         battle.Run(group, 0);
         field.AfterBattle(0);
+        snapshot("after ");
+        if (report) {
+            *report += "retraces=" + std::to_string(clock.Retraces() - t0) + "\n";
+        }
     } catch (const StopCapture&) {
         result = "LIMIT";
     } catch (const game::GameOver&) {
@@ -1002,6 +1069,62 @@ std::string SweepBattleOne(const fs::GameData& data, int group, std::uint64_t li
         WritePpm((out_dir + name).c_str(), screen, vga.Dac());
     }
     return result;
+}
+
+// 포트 설정 화면을 소프트웨어 렌더러로 그려 PPM 으로 쓴다 (커서를 아래로 down 번 옮기고 그 줄을 켠다)
+int CommandSettingsScreen(const fs::GameData& data, const char* out_path, int down) {
+    auto hangul = data.Read("HANGUL.FNT");
+    auto english = data.Read("ENGLISH.FNT");
+    if (!hangul || !english) {
+        std::fprintf(stderr, "font files not found\n");
+        return 1;
+    }
+    SDL_Surface* surface = SDL_CreateSurface(320, 240, SDL_PIXELFORMAT_XRGB8888);
+    SDL_Renderer* renderer = surface ? SDL_CreateSoftwareRenderer(surface) : nullptr;
+    if (!renderer) {
+        std::fprintf(stderr, "renderer: %s\n", SDL_GetError());
+        return 1;
+    }
+    app::SettingsScreen screen;
+    screen.SetFont(formats::Font::Load(std::move(*hangul), std::move(*english)));
+    app::Settings values;
+    values.cheats = static_cast<std::uint32_t>(game::Cheat::kExpMoney) | static_cast<std::uint32_t>(game::Cheat::kFast);
+    screen.Open(values);
+    SDL_Event ev{};
+    ev.type = SDL_EVENT_KEY_DOWN;
+    ev.key.scancode = SDL_SCANCODE_DOWN;
+    for (int k = 0; k < down; ++k) {
+        screen.HandleEvent(renderer, ev);
+    }
+    ev.key.scancode = SDL_SCANCODE_RETURN;
+    screen.HandleEvent(renderer, ev);
+    SDL_SetRenderDrawColor(renderer, 60, 90, 60, 255);  // 게임 화면 자리
+    SDL_RenderClear(renderer);
+    screen.Render(renderer);
+    SDL_RenderPresent(renderer);
+    std::vector<std::uint8_t> rgb;
+    for (int y = 0; y < 240; ++y) {
+        const auto* row = reinterpret_cast<const std::uint32_t*>(static_cast<const std::uint8_t*>(surface->pixels) + y * surface->pitch);
+        for (int x = 0; x < 320; ++x) {
+            rgb.push_back(static_cast<std::uint8_t>(row[x] >> 16));
+            rgb.push_back(static_cast<std::uint8_t>(row[x] >> 8));
+            rgb.push_back(static_cast<std::uint8_t>(row[x]));
+        }
+    }
+    std::printf("cheats after toggle: 0x%x, touch %d\n", screen.Values().cheats, screen.Values().touch_mode);
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroySurface(surface);
+    const std::string header = "P6\n320 240\n255\n";
+    rgb.insert(rgb.begin(), header.begin(), header.end());
+    return SDL_SaveFile(out_path, rgb.data(), rgb.size()) ? 0 : 1;
+}
+
+// 치트 확인: 원래 체력으로 한 무리와 싸우고 앞뒤의 돈·경험치·체력·마력을 적는다 (PROTOCOSS_CHEATS 로 치트)
+int CommandCheatBattle(const fs::GameData& data, bool new_game, int group, int party_spell, const std::string& out_dir) {
+    std::string report;
+    const std::string r = SweepBattleOne(data, group, 60000, out_dir, party_spell, -1, false, &report, new_game);
+    std::printf("%s%s\n", report.c_str(), r.c_str());
+    return r.rfind("ERROR", 0) == 0 ? 1 : 0;
 }
 
 int CommandSweepBattle(const fs::GameData& data, int first, int last, const std::string& out_dir) {
@@ -1193,6 +1316,13 @@ int main(int argc, char** argv) {
     const std::string cmd = argv[1];
     if (cmd == "sweep-spell" && argc >= 4) {
         return CommandSweepSpell(data, std::atoi(argv[3]), argc >= 5 ? argv[4] : "");
+    }
+    if (cmd == "settings-screen" && argc >= 4) {
+        return CommandSettingsScreen(data, argv[3], argc >= 5 ? std::atoi(argv[4]) : 0);
+    }
+    if (cmd == "cheat-battle" && argc >= 5) {
+        return CommandCheatBattle(data, std::string(argv[3]) == "start", std::atoi(argv[4]), argc >= 6 ? std::atoi(argv[5]) : -1,
+                                  argc >= 7 ? argv[6] : "");
     }
     if (cmd == "sweep-battle" && argc >= 5) {
         return CommandSweepBattle(data, std::atoi(argv[3]), std::atoi(argv[4]), argc >= 6 ? argv[5] : "");

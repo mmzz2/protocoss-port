@@ -319,7 +319,7 @@ bool Battle::Flee() {
         draw(0x10, false);
     }
     const int roll = Rand(10);
-    if (PU(pc_turn_, 0x9385) < roll || flag_ != 0) {
+    if ((PU(pc_turn_, 0x9385) < roll && !e_.CheatOn(Cheat::kSureFlee)) || flag_ != 0) {
         Sfx(0x19);
         e_.SetDacFraction(0x20, 0x20);
         return false;
@@ -1004,8 +1004,10 @@ bool Battle::SpellList(bool orb) {
     if (orb) {
         // 구슬 기운을 쓰고 구슬 경험치를 쌓는다. 다 차면 구슬 레벨이 오르고 최대 기운이 레벨 x 20 이 된다.
         std::uint8_t& energy = P(i)[0x93CB + orb_];
-        energy = static_cast<std::uint8_t>(energy < cost ? 0 : energy - cost);
-        const int rate = pc_turn_ < 11 ? kOrbRate[pc_turn_][orb_] : 0;
+        if (!e_.CheatOn(Cheat::kInfiniteMp)) {
+            energy = static_cast<std::uint8_t>(energy < cost ? 0 : energy - cost);
+        }
+        const int rate = (pc_turn_ < 11 ? kOrbRate[pc_turn_][orb_] : 0) * (e_.CheatOn(Cheat::kOrbExp) ? 4 : 1);
         const int need = PI(i, 0x939B + orb_ * 4);
         if (need < rate * cost) {
             std::uint8_t& level = P(i)[0x938F + orb_];
@@ -1018,7 +1020,9 @@ bool Battle::SpellList(bool orb) {
             SetPI(i, 0x939B + orb_ * 4, need - cost * rate);
         }
     } else {
-        SetP16(i, 0x936F, PU(i, 0x936F) < cost ? 0 : PU(i, 0x936F) - cost);
+        if (!e_.CheatOn(Cheat::kInfiniteMp)) {
+            SetP16(i, 0x936F, PU(i, 0x936F) < cost ? 0 : PU(i, 0x936F) - cost);
+        }
         SetP16(i, 0x938B, PU(i, 0x938B) + cost);
     }
     return true;

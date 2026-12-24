@@ -85,7 +85,14 @@ private:
     void SetPI(int i, int off, std::int32_t v) { SetI32(P(i) + off, v); }
     std::int16_t PS(int i, int off) { return S16(P(i) + off); }
     std::uint16_t PU(int i, int off) { return U16(P(i) + off); }
-    void SetP16(int i, int off, int v) { Set16(P(i) + off, v); }
+    void SetP16(int i, int off, int v) {
+        if (off == 0x936B && KeepHp(i, v)) {
+            return;  // 치트: 무적
+        }
+        Set16(P(i) + off, v);
+    }
+    bool KeepHp(int i, int v);  // 무적이면 체력을 줄이는 쓰기를 막는다 (battle.cpp)
+    int Boost(int dmg) const;   // 치트: 동료가 몬스터에게 주는 피해 10배
     std::uint8_t* PAni(int i) { return P(i) + 0x38 + PI(i, 0x0C) * kAniSet; }  // 지금 애니 세트
     const std::uint8_t* PcFrame(int i, int index);                            // 동료 그림 (머리 포함)
 
@@ -114,6 +121,7 @@ private:
     void ShowGain(int value, int kind);  // 0x00062335
     void ShowLevelUp();          // 0x00060D88
     void WriteBack();            // 0x00060780
+    void HealAfterVictory();     // 치트
     void GameOverScreen();       // 0x000625A9 앞부분
     void CheckMusic();           // 0x0006166F
 

@@ -559,6 +559,9 @@ void Battle::End() {
             ShowLevelUp();
             Victory(true);
         }
+        if (e_.CheatOn(Cheat::kHealAfter)) {
+            HealAfterVictory();
+        }
     }
     for (int k = fled_ ? 0x10 : 0x20; k > 0; --k) {
         e_.SetDacFraction(k, 0x20);
@@ -671,6 +674,9 @@ int Battle::GainExp() {
         if (MI(static_cast<int>(n), 0x4F) == 0) {
             exp += MI(static_cast<int>(n), 0x67);
         }
+    }
+    if (e_.CheatOn(Cheat::kExpMoney)) {
+        exp *= 4;  // 치트: 돈은 원본처럼 경험치의 두 배라 함께 네 배가 된다
     }
     state_.SetMem32(0x7EA34, state_.Mem32(0x7EA34) + exp * 2);
     for (int n = 0; n < pc_alive_n_; ++n) {
@@ -797,6 +803,34 @@ void Battle::WriteBack() {
         for (std::uint32_t k = 0; k < 0x99; ++k) {
             state_.Mem8(rec + k) = P(i)[0x935C + k];
         }
+    }
+}
+
+bool Battle::KeepHp(int i, int v) {
+    if (!e_.CheatOn(Cheat::kInvincible)) {
+        return false;
+    }
+    const int now = PU(i, 0x936B);
+    return v < now && now <= PU(i, 0x936D);  // 최대치를 넘은 값을 깎는 것은 그대로 둔다
+}
+
+int Battle::Boost(int dmg) const {
+    if (dmg > 0 && e_.CheatOn(Cheat::kDamage)) {
+        // 화면 숫자가 16비트라 그 안에서 키운다. 원래 피해가 이미 더 크면 줄이지 않는다.
+        return std::max(dmg, std::min(dmg * 10, 0x7FFF));
+    }
+    return dmg;
+}
+
+// 치트: 이긴 뒤 살아 있는 동료의 체력과 마력을 최대로 채운다. 쓰러진 동료는 그대로 둔다.
+void Battle::HealAfterVictory() {
+    for (std::size_t n = 0; n < pc_.size(); ++n) {
+        const int i = static_cast<int>(n);
+        if (pc_[n].empty || P(i)[0x93E3] == 5 || PU(i, 0x936B) == 0) {
+            continue;
+        }
+        SetP16(i, 0x936B, PU(i, 0x936D));
+        SetP16(i, 0x936F, PU(i, 0x9371));
     }
 }
 

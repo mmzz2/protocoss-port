@@ -121,4 +121,49 @@ std::array<std::uint8_t, Font::kHangulGlyphBytes> Font::Hangul(std::uint8_t hi, 
     return out;
 }
 
+std::string Utf8ToJohab(std::string_view utf8) {
+    std::string out;
+    std::size_t i = 0;
+    while (i < utf8.size()) {
+        const auto b = static_cast<unsigned char>(utf8[i]);
+        std::uint32_t cp = 0;
+        std::size_t len = 1;
+        if (b < 0x80) {
+            cp = b;
+        } else if ((b & 0xE0) == 0xC0) {
+            cp = b & 0x1F;
+            len = 2;
+        } else if ((b & 0xF0) == 0xE0) {
+            cp = b & 0x0F;
+            len = 3;
+        } else {
+            cp = b & 0x07;
+            len = 4;
+        }
+        for (std::size_t k = 1; k < len && i + k < utf8.size(); ++k) {
+            cp = (cp << 6) | (static_cast<unsigned char>(utf8[i + k]) & 0x3F);
+        }
+        i += len;
+        if (cp < 0x80) {
+            out += static_cast<char>(cp);
+        } else if (cp >= 0xAC00 && cp <= 0xD7A3) {
+            // 유니코드 음절 = 초성 x 588 + 중성 x 28 + 종성. 조합형 값은 JohabChoIndex 등의 거꾸로다.
+            const std::uint32_t s = cp - 0xAC00;
+            const int cho = static_cast<int>(s / 588) + 2;
+            const int jung_index = static_cast<int>(s / 28 % 21) + 1;  // 1..21
+            const int jung = jung_index + (jung_index <= 5 ? 2 : jung_index <= 11 ? 4 : jung_index <= 17 ? 6 : 8);
+            const int jong_index = static_cast<int>(s % 28);  // 0 = 없음
+            const int jong = jong_index == 0 ? 1 : jong_index + (jong_index <= 16 ? 1 : 2);
+            const int code = 0x8000 | (cho << 10) | (jung << 5) | jong;
+            out += static_cast<char>(code >> 8);
+            out += static_cast<char>(code & 0xFF);
+        } else if (cp == 0xB7) {
+            out += '.';
+        } else {
+            out += '?';
+        }
+    }
+    return out;
+}
+
 }  // namespace protocoss::formats

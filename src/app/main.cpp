@@ -14,6 +14,7 @@
 
 #include "app/gamepad_input.h"
 #include "app/settings.h"
+#include "app/settings_screen.h"
 #include "app/touch_overlay.h"
 #include "core/audio/mixer.h"
 #include "core/fs/data_locator.h"
@@ -23,6 +24,7 @@
 #include "core/input/sdl_keymap.h"
 #include "core/system/retrace_clock.h"
 #include "core/video/vga.h"
+#include "game/cheats.h"
 #include "game/engine.h"
 #include "game/game_main.h"
 
@@ -61,6 +63,7 @@ struct App {
     std::unique_ptr<protocoss::app::TouchOverlay> touch;
     std::unique_ptr<protocoss::app::GamepadInput> gamepad;
     protocoss::app::Settings settings;
+    protocoss::app::SettingsScreen settings_screen;
 
     Uint64 last_counter = 0;
     double retrace_accumulator = 0.0;
@@ -81,6 +84,7 @@ void Present(App& app) {
 
 void StartGame(App& app) {
     app.engine = std::make_unique<protocoss::game::Engine>(*app.data, app.vga, app.keyboard, app.mixer, app.clock);
+    app.engine->SetCheats(app.settings.cheats);
     app.clock.SetPresenter([&app] { Present(app); });
     app.game_thread = std::thread([&app] {
         try {
@@ -126,6 +130,7 @@ void Render(App& app) {
         app.touch->Render(app.renderer);
         SDL_SetRenderLogicalPresentation(app.renderer, kLogicalWidth, kLogicalHeight, SDL_LOGICAL_PRESENTATION_LETTERBOX);
     }
+    app.settings_screen.Render(app.renderer);
     SDL_RenderPresent(app.renderer);
 }
 
@@ -134,9 +139,7 @@ void ResetClock(App& app) {
     app.retrace_accumulator = 0.0;
 }
 
-void SetPaused(App& app, bool paused) {
-    app.paused = paused;
-    app.mixer.SetPaused(paused);
+void ReleaseInputs(App& app) {
     app.keyboard.ReleaseAll();
     if (app.touch) {
         app.touch->ReleaseAll();
@@ -144,7 +147,60 @@ void SetPaused(App& app, bool paused) {
     if (app.gamepad) {
         app.gamepad->ReleaseAll();
     }
+}
+
+void SetPaused(App& app, bool paused) {
+    app.paused = paused;
+    app.mixer.SetPaused(paused || app.settings_screen.IsOpen());
+    ReleaseInputs(app);
     ResetClock(app);
+}
+
+// 설정 화면의 값을 바로 쓴다 (치트는 게임 스레드가 다음에 읽을 때부터)
+void ApplySettings(App& app, const protocoss::app::Settings& values) {
+    app.settings = values;
+    if (app.touch) {
+        app.touch->SetMode(static_cast<protocoss::app::TouchMode>(values.touch_mode));
+    }
+    if (app.engine) {
+        app.engine->SetCheats(values.cheats);
+    }
+}
+
+// 포트 설정 화면을 연다. 열려 있는 동안 게임 시계와 소리를 멈춘다.
+void OpenSettings(App& app) {
+    if (!app.settings_screen.Available() || app.settings_screen.IsOpen()) {
+        return;
+    }
+    ReleaseInputs(app);
+    app.settings_screen.Open(app.settings);
+    app.mixer.SetPaused(true);
+}
+
+void CloseSettings(App& app) {
+    app.settings_screen.Close();
+    ApplySettings(app, app.settings_screen.Values());
+    app.settings.Save(app.save_dir);
+    ReleaseInputs(app);
+    app.mixer.SetPaused(app.paused);
+    ResetClock(app);
+}
+
+bool IsInputEvent(Uint32 type) {
+    switch (type) {
+        case SDL_EVENT_KEY_DOWN:
+        case SDL_EVENT_KEY_UP:
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        case SDL_EVENT_FINGER_DOWN:
+        case SDL_EVENT_FINGER_MOTION:
+        case SDL_EVENT_FINGER_UP:
+        case SDL_EVENT_FINGER_CANCELED:
+            return true;
+        default:
+            return false;
+    }
 }
 
 }  // namespace
@@ -217,6 +273,14 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
     app->touch->SetActive(true);  // 휴대 기기는 처음부터 보인다. 데스크톱은 손가락이 닿으면 보인다.
 #endif
     app->gamepad = std::make_unique<protocoss::app::GamepadInput>(app->keyboard);
+    if (app->data->Valid()) {
+        // 설정 화면의 글자는 원본 글꼴로 그린다 (게임 데이터가 있어야 화면을 연다)
+        auto hangul = app->data->Read("HANGUL.FNT");
+        auto english = app->data->Read("ENGLISH.FNT");
+        if (hangul && english) {
+            app->settings_screen.SetFont(protocoss::formats::Font::Load(std::move(*hangul), std::move(*english)));
+        }
+    }
 
     app->mixer.Open();
     if (app->data->Valid()) {
@@ -231,6 +295,21 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
 
 SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
     auto& app = *static_cast<App*>(appstate);
+    // 설정 화면이 열려 있으면 입력은 그쪽으로만 간다
+    if (app.settings_screen.IsOpen() && IsInputEvent(event->type)) {
+        if (app.settings_screen.HandleEvent(app.renderer, *event)) {
+            ApplySettings(app, app.settings_screen.Values());
+        }
+        if (!app.settings_screen.IsOpen()) {
+            CloseSettings(app);
+        }
+        return SDL_APP_CONTINUE;
+    }
+    if ((event->type == SDL_EVENT_KEY_DOWN && event->key.scancode == SDL_SCANCODE_F1 && !event->key.repeat) ||
+        (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && event->gbutton.button == SDL_GAMEPAD_BUTTON_BACK)) {
+        OpenSettings(app);
+        return SDL_APP_CONTINUE;
+    }
     switch (event->type) {
         case SDL_EVENT_QUIT:
         case SDL_EVENT_TERMINATING:
@@ -271,8 +350,14 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
                 app.gamepad->StopUsing();  // 화면을 만지면 터치 조작을 다시 보인다
             }
             if (app.touch && app.touch->HandleEvent(app.renderer, *event)) {
-                app.settings.touch_mode = static_cast<int>(app.touch->Mode());
-                app.settings.Save(app.save_dir);
+                if (app.settings_screen.Available()) {
+                    OpenSettings(app);
+                } else {
+                    // 글꼴이 없으면 (게임 데이터 없음) 예전처럼 표시 방식만 돌린다
+                    app.touch->SetMode(static_cast<protocoss::app::TouchMode>((static_cast<int>(app.touch->Mode()) + 1) % 3));
+                    app.settings.touch_mode = static_cast<int>(app.touch->Mode());
+                    app.settings.Save(app.save_dir);
+                }
             }
             break;
         case SDL_EVENT_KEY_DOWN:
@@ -304,13 +389,22 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
         return SDL_APP_CONTINUE;
     }
 
+    if (app.settings_screen.IsOpen()) {
+        // 설정 화면: 게임 시계를 멈추고 화면만 그린다
+        ResetClock(app);
+        Render(app);
+        return SDL_APP_CONTINUE;
+    }
+
+    // 치트 "게임 속도 2배"는 귀선 시계를 두 배로 돌린다 (게임 로직, 음악 박자가 함께 빨라진다)
+    const double speed = app.engine && app.engine->CheatOn(protocoss::game::Cheat::kFast) ? 2.0 : 1.0;
     const Uint64 now = SDL_GetPerformanceCounter();
     app.retrace_accumulator += static_cast<double>(now - app.last_counter) /
                                static_cast<double>(SDL_GetPerformanceFrequency()) *
-                               protocoss::system::kVgaRefreshHz;
+                               protocoss::system::kVgaRefreshHz * speed;
     app.last_counter = now;
-    if (app.retrace_accumulator > kMaxCatchUpRetraces) {
-        app.retrace_accumulator = kMaxCatchUpRetraces;
+    if (app.retrace_accumulator > kMaxCatchUpRetraces * speed) {
+        app.retrace_accumulator = kMaxCatchUpRetraces * speed;
     }
     const auto retraces = static_cast<std::uint64_t>(app.retrace_accumulator);
     app.retrace_accumulator -= static_cast<double>(retraces);

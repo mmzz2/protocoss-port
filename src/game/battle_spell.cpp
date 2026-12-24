@@ -253,6 +253,7 @@ int Battle::MonsterMagicDamageAll(int t) {
 }
 
 int Battle::HurtMonster(int m, int dmg) {
+    dmg = Boost(dmg);
     if (MI(m, 0x4F) < dmg) {
         dmg = MI(m, 0x4F);
         SetMI(m, 0x4F, 0);
@@ -613,6 +614,9 @@ void Battle::MSpellAirBolt() {
 
 // 0x0002FD20: 장신구 (0x8D~0xA2) 의 속성이 5(모두) 이거나 status 면 그 상태에 걸리지 않는다
 bool Battle::StatusImmune(int t, int status) {
+    if (e_.CheatOn(Cheat::kInvincible)) {
+        return true;
+    }
     const auto check = [&](int w) {
         const std::uint8_t* r = e_.WeaponRecord(w);
         return r && (r[0x33] == 5 || r[0x33] == status);
@@ -627,6 +631,9 @@ bool Battle::StatusImmune(int t, int status) {
 
 // 0x000301BB: 동료 레벨 - 몬스터 레벨 + 5 (0~10). 0~9 난수가 이보다 크면 상태에 걸린다.
 int Battle::ResistLevel(int t) {
+    if (e_.CheatOn(Cheat::kInvincible)) {
+        return 10;  // 0~9 난수보다 언제나 크다: 상태 이상과 즉사가 걸리지 않는다
+    }
     return std::clamp(P(t)[0x938D] - M(mon_turn_)[0x7B] + 5, 0, 10);
 }
 
@@ -3105,7 +3112,7 @@ void Battle::MSpellMegaPoison() {
             continue;
         }
         if (P(i)[0x93E3] == 1 && PU(i, 0x936B) != 0) {
-            if (Rand(10) < PU(i, 0x9385)) {
+            if (Rand(10) < PU(i, 0x9385) && !e_.CheatOn(Cheat::kInvincible)) {
                 P(i)[0x93E3] = 3;
                 SetPI(i, 8, 0);
                 SetPI(i, 0x0C, 1);
@@ -4673,7 +4680,7 @@ void Battle::PSpellKorunpu() {
         const int m = mon_alive_[static_cast<std::size_t>(k)];
         const int nx = x[static_cast<std::size_t>(k)] + S16(M(m) + 0x89);
         const int ny = y[static_cast<std::size_t>(k)] + S16(M(m) + 0x8B);
-        int dmg = static_cast<std::int16_t>(total / std::max(1, n));
+        int dmg = Boost(static_cast<std::int16_t>(total / std::max(1, n)));
         if (MI(m, 0x4F) < dmg) {
             dmg = static_cast<std::int16_t>(MI(m, 0x4F));
             SetMI(m, 0x4F, 0);
@@ -4769,7 +4776,7 @@ void Battle::PSpellResii() {
     SceneWithPanelParty();
     for (int k = 0; k < n; ++k) {
         const int m = mon_alive_[static_cast<std::size_t>(k)];
-        int dmg = static_cast<std::int16_t>(total / std::max(1, n));
+        int dmg = Boost(static_cast<std::int16_t>(total / std::max(1, n)));
         if (MI(m, 0x4F) - dmg < 0) {
             dmg = static_cast<std::int16_t>(MI(m, 0x4F));
             SetMI(m, 0x4F, 0);
@@ -4904,7 +4911,7 @@ void Battle::PSpellTur() {
     const int total = OrbLevel(pc_turn_) * 500;
     for (int k = 0; k < n; ++k) {
         const int m = mon_alive_[static_cast<std::size_t>(k)];
-        int dmg = static_cast<std::int16_t>(total / std::max(1, n));
+        int dmg = Boost(static_cast<std::int16_t>(total / std::max(1, n)));
         if (MI(m, 0x4F) < dmg) {
             dmg = static_cast<std::int16_t>(MI(m, 0x4F));
             SetMI(m, 0x4F, 0);
@@ -4934,7 +4941,7 @@ void Battle::PSpellPlasma() {
         done = PlayEffect(ex, ey, 0x31);
         Present();
     }
-    int dmg = static_cast<std::int16_t>(OrbLevel(pc_turn_) << 7);
+    int dmg = Boost(static_cast<std::int16_t>(OrbLevel(pc_turn_) << 7));
     if (MI(t, 0x4F) < dmg) {
         dmg = static_cast<std::int16_t>(MI(t, 0x4F));
         SetMI(t, 0x4F, 0);
@@ -4982,7 +4989,7 @@ void Battle::PSpellPlasmaAll() {
     const int total = OrbLevel(pc_turn_) << 8;
     for (int k = 0; k < n; ++k) {
         const int m = mon_alive_[static_cast<std::size_t>(k)];
-        int dmg = static_cast<std::int16_t>(total / std::max(1, n));
+        int dmg = Boost(static_cast<std::int16_t>(total / std::max(1, n)));
         if (MI(m, 0x4F) < dmg) {
             dmg = static_cast<std::int16_t>(MI(m, 0x4F));
             SetMI(m, 0x4F, 0);
@@ -5609,6 +5616,7 @@ void Battle::PSpellFirestorm() {
         } else if (M(m)[0x49] == 2) {
             dmg = base - base / 5;
         }
+        dmg = Boost(dmg);
         if (dmg < MI(m, 0x4F)) {
             SetMI(m, 0x4F, MI(m, 0x4F) - dmg);
         } else {
@@ -5767,7 +5775,7 @@ void Battle::PSpellEarthquake() {
         const int m = mon_alive_[static_cast<std::size_t>(k)];
         int x = 0, y = 0;
         MonNumberAt(m, x, y);
-        int dmg = dmg0;
+        int dmg = Boost(dmg0);
         if (MI(m, 0x4F) < dmg) {
             dmg = static_cast<std::uint16_t>(MI(m, 0x4F));
             SetMI(m, 0x4F, 0);
@@ -5867,12 +5875,12 @@ void Battle::PSpellHotWind() {
         const int m = mon_alive_[static_cast<std::size_t>(k)];
         int x = 0, y = 0;
         MonNumberAt(m, x, y);
-        int dmg = each;
-        if (MI(m, 0x4F) < each) {
+        int dmg = Boost(each);
+        if (MI(m, 0x4F) < dmg) {
             dmg = MI(m, 0x4F);
             SetMI(m, 0x4F, 0);
         } else {
-            SetMI(m, 0x4F, MI(m, 0x4F) - each);
+            SetMI(m, 0x4F, MI(m, 0x4F) - dmg);
         }
         if (dmg != 0) {
             ShowNumber(x, y, 0x50, dmg);
@@ -5923,6 +5931,7 @@ void Battle::WindDamageAll() {
         } else if (M(m)[0x4B] == 2) {
             dmg = base - base / 5;
         }
+        dmg = Boost(dmg);
         if (dmg < MI(m, 0x4F)) {
             SetMI(m, 0x4F, MI(m, 0x4F) - dmg);
         } else {

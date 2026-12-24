@@ -346,6 +346,8 @@ void Menu::OpenAnimation() {
     }
 }
 
+bool Menu::SaveAllowed() const { return state_.Var(2) != 0 || e_.CheatOn(Cheat::kSaveAnywhere); }
+
 // 0x00019F3C
 void Menu::DrawEntries() {
     for (int i = 0; i < 7; ++i) {
@@ -373,8 +375,8 @@ int Menu::Select() {
         } else if (key == 0x48) {
             Sfx(0x0C);
             const int old = cursor_--;
-            // 저장 칸은 변수 2번이 0 이면 건너뛴다 (0x0007E2A4)
-            if (state_.Var(2) == 0 && cursor_ == 0) {
+            // 저장 칸은 변수 2번이 0 이면 건너뛴다 (0x0007E2A4). 치트로 풀 수 있다.
+            if (!SaveAllowed() && cursor_ == 0) {
                 cursor_ = old - 2;
             }
             if (cursor_ < 0) {
@@ -385,7 +387,7 @@ int Menu::Select() {
             if (++cursor_ > 6) {
                 cursor_ = 0;
             }
-            if (state_.Var(2) == 0 && cursor_ == 0) {
+            if (!SaveAllowed() && cursor_ == 0) {
                 cursor_ = 1;
             }
         }

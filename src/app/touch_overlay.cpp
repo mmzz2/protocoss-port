@@ -123,19 +123,18 @@ bool TouchOverlay::HandleEvent(SDL_Renderer* renderer, const SDL_Event& event) {
     const Layout l = Compute(renderer);
     const float x = event.tfinger.x * l.w;
     const float y = event.tfinger.y * l.h;
-    bool changed = false;
+    bool settings_button = false;
     if (event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED) {
         fingers_.erase(event.tfinger.fingerID);
     } else {
         const std::uint32_t bits = Hit(l, x, y);
         if (event.type == SDL_EVENT_FINGER_DOWN && (bits & (1u << kModeButton))) {
-            mode_ = static_cast<TouchMode>((static_cast<int>(mode_) + 1) % 3);
-            changed = true;
+            settings_button = true;
         }
         fingers_[event.tfinger.fingerID] = bits;
     }
     Apply();
-    return changed;
+    return settings_button;
 }
 
 void TouchOverlay::ReleaseAll() {

@@ -5,6 +5,8 @@
 #include <cstdlib>
 #include <sstream>
 
+#include "game/cheats.h"
+
 namespace protocoss::app {
 
 Settings Settings::Load(const std::string& dir) {
@@ -21,16 +23,19 @@ Settings Settings::Load(const std::string& dir) {
         const auto eq = line.find('=');
         if (eq == std::string::npos) continue;
         const std::string key = line.substr(0, eq);
-        const int value = std::atoi(line.c_str() + eq + 1);
+        const long value = std::strtol(line.c_str() + eq + 1, nullptr, 10);
         if (key == "touch_mode" && value >= 0 && value <= 2) {
-            s.touch_mode = value;
+            s.touch_mode = static_cast<int>(value);
+        } else if (key == "cheats" && value >= 0) {
+            s.cheats = static_cast<std::uint32_t>(value) & game::kAllCheats;
         }
     }
     return s;
 }
 
 void Settings::Save(const std::string& dir) const {
-    const std::string text = "touch_mode=" + std::to_string(touch_mode) + "\n";
+    const std::string text =
+        "touch_mode=" + std::to_string(touch_mode) + "\n" + "cheats=" + std::to_string(cheats) + "\n";
     if (!SDL_SaveFile((dir + "settings.txt").c_str(), text.data(), text.size())) {
         SDL_Log("settings: cannot save: %s", SDL_GetError());
     }

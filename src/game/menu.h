@@ -59,6 +59,7 @@ private:
     void OpenAnimation();      // 0x000191E4
     int Select();              // 0x0001ACFC
     void DrawEntries();        // 0x00019F3C
+    bool SaveAllowed() const;  // 저장 칸을 고를 수 있는가 (변수 2번, 치트)
     void CollapseAnimation();  // 0x00018F14
     void SubmenuFrame();       // 0x00019658
     void CloseAnimation();     // 0x000194BC
