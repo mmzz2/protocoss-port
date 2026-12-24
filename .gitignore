@@ -53,3 +53,5 @@ Desktop.ini
 # 로그·덤프
 *.log
 *.dmp
+
+bug-check/
