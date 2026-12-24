@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/formats/vis.h"
+#include "core/input/keyboard.h"
 #include "core/video/vga.h"
 #include "game/engine.h"
 
@@ -21,11 +22,45 @@ constexpr int kStripCount = 0x45880 / kStripBytes;
 constexpr int kScrollFrames = 0x41A;        // 0x00010560 의 장면 수
 constexpr int kTextAt[3] = {346, 530, 730}; // 글자 화면이 끼어드는 장면 (0x00010220)
 
+// 건너뛰기: 원본에는 없다. Esc, Enter, 스페이스 중 하나를 누르면 프롤로그를 끝낸다.
+struct Skip {};
+
 class Prologue {
 public:
     explicit Prologue(Engine& e) : e_(e), screen_(formats::Vis::kScreenBytes, 0) {}
 
     void Run() {
+        e_.ClearKeys();
+        try {
+            Play();
+        } catch (const Skip&) {
+            SDL_Log("prologue: skipped");
+        }
+        // 0x0001030C: 음악을 127 단계에 걸쳐 줄이고 끈다 (건너뛰면 바로)
+        e_.StopMusic();
+        e_.ClearKeys();
+    }
+
+private:
+    // 대기 중에도 건너뛰기 키를 본다
+    void Poll() {
+        auto& kb = e_.Keyboard();
+        if (kb.Take(input::scan::kEsc) || kb.Take(input::scan::kEnter) || kb.Take(input::scan::kSpace)) {
+            throw Skip{};
+        }
+    }
+    void Retrace() {
+        e_.Clock().WaitRetrace();
+        Poll();
+    }
+    void Delay(int ticks) {
+        const std::uint32_t start = e_.Clock().BiosTicks();
+        while (e_.Clock().BiosTicks() - start < static_cast<std::uint32_t>(ticks)) {
+            Retrace();
+        }
+    }
+
+    void Play() {
         // 0x00010374: 화면을 검게 (원본은 아직 비어 있는 팔레트로 어두워진다)
         std::array<std::uint8_t, 768> black{};
         e_.SetTargetPalette(black.data());
@@ -37,15 +72,12 @@ public:
         Pro4();
         Pro5();
         Pro6();
-        // 0x0001030C: 음악을 127 단계에 걸쳐 줄이고 끈다
         for (int v = 0x7F; v >= 0; --v) {
             e_.SetMusicVolume(v);
-            e_.Clock().WaitRetrace();
+            Retrace();
         }
-        e_.StopMusic();
     }
 
-private:
     // 320x200 그림을 그리는 페이지에 깔고 보인다 (0x00011F9D + 페이지 바꾸기 + 0x00011D29)
     void Show(const std::uint8_t* pixels) {
         auto& vga = e_.Vga();
@@ -57,6 +89,7 @@ private:
             }
         }
         e_.Flip();
+        Poll();
     }
 
     // 팔레트 밝기 (0x000119E0 등). 원본은 단계마다 귀선을 기다린다.
@@ -64,13 +97,13 @@ private:
     void FadeIn(int total) {  // 0x00011770
         for (int s = 0; s <= total; ++s) {
             Level(s, total);
-            e_.Clock().WaitRetrace();
+            Retrace();
         }
     }
     void FadeOut(int total) {  // 0x00011A8C
         for (int s = total; s >= 0; --s) {
             Level(s, total);
-            e_.Clock().WaitRetrace();
+            Retrace();
         }
     }
     // 0x00011858: 하얀 화면에서 팔레트로
@@ -85,7 +118,7 @@ private:
                 }
                 e_.Vga().SetDac(c, v[0], v[1], v[2]);
             }
-            e_.Clock().WaitRetrace();
+            Retrace();
         }
     }
     void White() {  // 0x00011C14
@@ -141,7 +174,7 @@ private:
                         Show(text.data());
                     }
                     FadeIn(0x20);
-                    e_.Delay(12 * 0x12);
+                    Delay(12 * 0x12);
                     FadeOut(0x20);
                     level = 0;
                     ++next;
@@ -186,7 +219,7 @@ private:
         }
         Show(screen_.data());
     }
-    void Wait(int ticks) { e_.Delay(ticks); }  // 0x000102BC: BIOS 틱
+    void Wait(int ticks) { Delay(ticks); }  // 0x000102BC: BIOS 틱
 
     void Pro1() {
         if (!Open("PRO1.VIS")) return;

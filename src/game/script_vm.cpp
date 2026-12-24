@@ -183,6 +183,19 @@ bool ScriptVm::AfterInn() {
 }
 
 void ScriptVm::Run(std::uint16_t param) {
+    // 자동 연출이 안에서 다른 사건을 부를 수 있다 (field_autoanim.cpp). 원본 인터프리터 (0x00025304) 는
+    // 실행 위치를 지역 변수로 두므로, 안쪽 실행이 끝나면 바깥 사건의 위치와 스택을 되돌린다.
+    struct Restore {
+        ScriptVm& vm;
+        std::size_t ip;
+        std::vector<std::uint16_t> stack;
+        bool pending;
+        ~Restore() {
+            vm.ip_ = ip;
+            vm.stack_ = std::move(stack);
+            vm.change_pending_ = pending;
+        }
+    } restore{*this, ip_, stack_, change_pending_};
     while (true) {
         const std::uint16_t event = state_.Var(0);
         if (!script_ || event >= script_->events.size()) {
