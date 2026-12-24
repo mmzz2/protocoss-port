@@ -61,7 +61,7 @@ endif()
 find_package(Threads REQUIRED)
 target_link_libraries(protocoss_core PUBLIC Threads::Threads)
 
-set(PROTOCOSS_APP_SOURCES app/main.cpp)
+set(PROTOCOSS_APP_SOURCES app/main.cpp app/settings.cpp app/touch_overlay.cpp)
 
 if(ANDROID)
     # SDLActivity는 libmain.so 의 SDL_main 을 부른다.

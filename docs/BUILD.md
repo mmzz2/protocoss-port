@@ -86,10 +86,16 @@ cmake --build work/build/desktop --config Debug
 
 | 판 | applicationId | 데이터 |
 |---|---|---|
-| `pub` | `gradle.properties`의 `protocoss.applicationId` | 넣지 않는다. 앱 전용 저장소의 `game/`에서 찾는다 (가져오기 화면은 9단계) |
-| `personal` | 위 값 + `.personal` | `private/protocoss/`에서 실행에 필요한 파일만 골라 에셋 `game/`으로 넣는다. `ORIData/`의 원본 `.LST`가 있으면 그것을 쓰고, 세이브와 `.bak`은 뺀다 |
+| `pub` | `gradle.properties`의 `protocoss.applicationId` | 넣지 않는다. 첫 화면(`ImportActivity`)에서 사용자가 원본 폴더나 ZIP을 고르면 앱 전용 저장소의 `game/`으로 복사하고, `data/manifest.json`(파일 이름·크기·해시만)과 대조한다 |
+| `personal` | 위 값 + `.personal` | `private/protocoss/`에서 실행에 필요한 파일만 골라 에셋 `game/`으로 넣는다(`DATA`, `GRP`, `MAP`, `S&W`, 글꼴 두 개, `PROTOCOS.FNT`, `ENDING.EXE`). `ORIData/`의 원본 `.LST`가 있으면 그것을 쓰고, 세이브와 `.bak`은 뺀다 |
 
-**릴리스 서명**: `private/android/`에 키와 설정 파일을 두면 해당 판의 release 빌드가 서명된다. 없으면 서명되지 않은 APK가 나온다.
+공개판을 빌드하면 `checkPubApk`가 APK를 열어, 에셋에 `game/`이나 원본 데이터의 확장자(`.VIS`, `.FNT`, `.MFA` 등)가 있으면 실패시킨다. 원본 판본이 바뀌면 `python tools/make_data_manifest.py`로 `data/manifest.json`을 다시 만든다.
+
+**릴리스 서명**: `private/android/`에 키와 설정 파일을 두면 해당 판의 release 빌드가 서명된다. 없으면 서명되지 않은 APK가 나온다. 키는 판마다 따로 만든다(JDK의 `keytool`). 키와 비밀번호는 저장소에 넣지 않는다.
+
+```sh
+keytool -genkeypair -v -keystore private/android/pub.jks -alias pub -keyalg RSA -keysize 4096 -validity 10000
+```
 
 ```properties
 # private/android/keystore-pub.properties (개인판은 keystore-personal.properties)
@@ -110,7 +116,7 @@ keyPassword=...
 | `tools/run_reference.py` | 원본을 DOSBox-X로 실행한다 (레퍼런스) |
 | `tools/dump_assets.py` | 원본 그래픽·글꼴·표를 PNG/JSON으로 내보내고 디코딩 실패를 보고한다 (`work/extracted/assets/`) |
 | `tools/check_font_tables.py` | 한글 조합 규칙을 원본 실행 파일의 표와 대조한다 |
-| `tools/verify_engine.py` | C++ 엔진을 Python 디코더와 원본 스크린샷에 대조한다 ([03-engine.md](03-engine.md#13-검증)). 데스크톱 빌드가 먼저 필요하다 |
+| `tools/verify_engine.py` | C++ 엔진을 Python 디코더와 원본 스크린샷에 대조한다 ([03-engine.md](03-engine.md#14-검증)). 데스크톱 빌드가 먼저 필요하다 |
 
 ### 4.1 Ghidra
 
@@ -148,5 +154,5 @@ python tools/ghidra_decompile.py work/re/font.c 0x14108 ref:0x79320 "HANGUL.FNT"
 ## 5. 공개 전 확인
 
 - `git status`와 커밋 내용에 원본 유래 파일이 없는지 확인한다.
-- 공개판 APK에 원본 데이터가 들어가지 않았는지 확인한다(자동 검사는 9단계에서 추가한다).
+- 공개판 APK에 원본 데이터가 들어가지 않았는지 확인한다(공개판 빌드마다 `checkPubApk`가 자동으로 검사한다).
 - 문서와 주석에 로컬 경로, 개인 정보, 키가 없는지 확인한다.
