@@ -1252,17 +1252,15 @@ bool Battle::CastOnAlly() {
     return true;
 }
 
-// 소환수 (0x0002D952 목록, 0x0002F8A3 명령) — 6c 에서 옮긴다
+// 0x0002D952: 가진 소환수 목록 (명령은 battle_summon.cpp)
 void Battle::BuildSummons() {
     summon_count_ = 0;
     for (int k = 0; k < 7; ++k) {
         if (state_.Mem8(0x80AFC + static_cast<std::uint32_t>(k) * 0x2E) != 0) {
-            ++summon_count_;
+            summon_list_[static_cast<std::size_t>(summon_count_++)] = static_cast<std::uint8_t>(k);
         }
     }
 }
-
-bool Battle::Summon() { return Unimplemented("summon command (0x0002F8A3)"); }
 
 // ---------------------------------------------------------------------------
 // 몬스터 마법

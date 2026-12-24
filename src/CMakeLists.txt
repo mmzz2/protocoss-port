@@ -17,6 +17,7 @@ add_library(protocoss_core STATIC
     game/battle_cmd.cpp
     game/battle_draw.cpp
     game/battle_spell.cpp
+    game/battle_summon.cpp
     game/battle_turn.cpp
     game/engine.cpp
     game/field.cpp
