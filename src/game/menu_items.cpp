@@ -382,7 +382,7 @@ void Menu::Sleep() {
     };
     fade(false);
     e_.FillPage(0, static_cast<std::uint32_t>(e_.shown));
-    SDL_Log("menu: sleep music W_SLEEP.MFA (FM music is not implemented yet)");
+    e_.PlayMusic("SLEEP.MFA");
     e_.DrawImage(0x68, 0x40, kSleepImage, S());
     fade(true);
     for (int i = 0; i < count_; ++i) {
@@ -412,12 +412,11 @@ void Menu::Sleep() {
             }
         }
     }
-    // 원본은 잠자는 음악이 끝나기를 기다린다 (0x00071520). 음악은 7단계에서 옮기므로 지금은 3초 쉰다.
-    e_.Delay(55);
+    e_.WaitAnyKey();  // 0x00071520: 아무 키나 누를 때까지
     fade(false);
     video::CopyRectWrapDest(vga, 8, 8, 0x150, 0xD8, S(), D());
     video::CopyRectWrapSource(vga, 8, 8, 0x150, 0xD8, D(), C());
-    SDL_Log("menu: back to field music (FM music is not implemented yet)");
+    e_.PlayMusic(state_.Var(4));  // 0x0001732B: 필드 음악으로
     fade(true);
     e_.ClearKeys();
 }

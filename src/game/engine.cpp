@@ -7,6 +7,7 @@
 #include <cstdio>
 
 #include "core/formats/eff.h"
+#include "core/formats/mfa.h"
 
 namespace protocoss::game {
 
@@ -358,6 +359,38 @@ void Engine::ClearKeys() {
     static constexpr std::uint8_t kCodes[] = {0x01, 0x4D, 0x4B, 0x48, 0x50, 0x1C, 0x39, 0x1D};
     for (std::uint8_t code : kCodes) {
         keyboard_.Take(code);
+    }
+}
+
+void Engine::SetMusicVolume(int volume) {
+    music_output_volume_ = volume;
+    mixer_.Music().SetVolume(volume);
+}
+
+void Engine::PlayMusic(const std::string& name) {
+    auto file = data_.Read(".\\S&W\\" + name);
+    auto song = file ? formats::Mfa::Parse(*file) : std::nullopt;
+    if (!song) {
+        SDL_Log("music: %s missing or broken", name.c_str());
+        StopMusic();
+        return;
+    }
+    mixer_.Music().Play(std::move(*song));
+    mixer_.Music().SetVolume(music_output_volume_);
+}
+
+void Engine::PlayMusic(int index) {
+    char name[16];
+    std::snprintf(name, sizeof(name), "S%04d.MFA", index);
+    PlayMusic(name);
+}
+
+void Engine::StopMusic() { mixer_.Music().Stop(); }
+
+void Engine::WaitAnyKey() {
+    keyboard_.ClearLastPressed();
+    while (keyboard_.LastPressed() == 0) {
+        clock_.WaitRetrace();
     }
 }
 

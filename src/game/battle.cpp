@@ -138,9 +138,10 @@ void Battle::Setup(int group, int flag) {
     LoadMonsterParams();
     LoadSounds();  // 원본은 소리 장치가 있을 때 맨 끝에서 읽는다. 진입 효과음에도 쓰므로 먼저 읽는다.
     // 0x000612CA: 전투 음악. 보통 전투는 BS000~BS003 중 무작위, 보스 전투 (flag) 는 BS004.
-    // 음악 재생기 (MFA) 는 7단계에서 넣는다. 지금은 곡만 고르고 로그를 남긴다.
     const int track = flag == 0 ? Rand(4) : 4;
-    SDL_Log("battle: music BS00%d.MFA (FM music is not implemented yet)", track);
+    char music[16];
+    std::snprintf(music, sizeof(music), "BS00%d.MFA", track);
+    e_.PlayMusic(music);
     if (flag == 0) {
         EnterShatter();
     } else {
@@ -572,7 +573,7 @@ void Battle::GameOverScreen() {
     Keep();
     DrawPc(PS(0, 0x9328), PS(0, 0x932A), 0);
     Present();
-    SDL_Log("battle: game over music S0028.MFA (FM music is not implemented yet)");
+    e_.PlayMusic("S0028.MFA");
     do {
         const int x = PS(0, 0x9328);
         SetP16(0, 0x9328, x - 1);
@@ -798,7 +799,7 @@ void Battle::CheckMusic() {
     if (!music_changed_ && mon_alive_n_ == 1 && flag_ != 0) {
         const int m = mon_alive_[0];
         if (MI(m, 0x4F) <= MI(m, 0x53) / 5) {
-            SDL_Log("battle: music S0030.MFA (FM music is not implemented yet)");
+            e_.PlayMusic("S0030.MFA");
             music_changed_ = true;
         }
     }

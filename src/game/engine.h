@@ -128,8 +128,16 @@ public:
     int music_volume = 127;  // 0x00071644 (0~127)
     int sfx_volume = 64;     // 0x00071648 (0~64)
     void ApplyVolumeLevels();  // 단계 -> 음량 (표 0x00071524 / 0x0007152B)
-    // 음악 음량 (0x00066368). 음악은 7단계에서 옮긴다. 지금은 값만 기억한다.
-    void SetMusicVolume(int volume) { music_output_volume_ = volume; }
+    // 음악 음량 (0x00066368)
+    void SetMusicVolume(int volume);
+
+    // ---- 음악 (S&W/*.MFA, 0x0002B650 로 읽어 0x00066025 로 연주) ----
+    // name 은 S&W 안의 파일 이름. 곡이 바뀌면 처음부터, 끝나면 되풀이한다.
+    void PlayMusic(const std::string& name);
+    void PlayMusic(int index);  // S%04d.MFA
+    void StopMusic();           // 0x00066067
+    // 키보드 인터럽트가 마지막으로 누른 키 (0x00071520) 를 지우고, 아무 키나 눌릴 때까지 기다린다
+    void WaitAnyKey();
 
     video::Vga& Vga() { return vga_; }
     input::Keyboard& Keyboard() { return keyboard_; }
