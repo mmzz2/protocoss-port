@@ -30,6 +30,10 @@ class GameState;
 // 게임 오버 (원본은 게임 오버 화면에서 멈춘다). 포트는 타이틀로 돌아간다.
 struct GameOver {};
 
+class Engine;
+// MON_GRP.LST 의 무리에 몬스터가 있는가. 빈 무리로 싸우면 원본은 게임을 끝내고 DOS 로 나간다 (0x00061ACA).
+bool MonsterGroupExists(Engine& e, int group);
+
 class Battle {
 public:
     Battle(Engine& engine, Field& field, GameState& state);

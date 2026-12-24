@@ -1277,7 +1277,9 @@ void Battle::MonsterMagic() {
     e_.Delay(2);
     SceneDeath(static_cast<int>(mon_.size()));
     const int t = target_;
-    if (P(t)[0x93E3] == 2) {
+    // 원본은 대상이 동료가 아니어도 (회복 마법은 몬스터를 고른다) 동료 표의 그 칸을 읽는다. 표 밖이라
+    // 원본에서는 쓰레기 값을 읽고 지나가지만 포트에서는 정의되지 않은 동작이므로 동료일 때만 본다.
+    if (t >= 0 && t < static_cast<int>(pc_.size()) && P(t)[0x93E3] == 2) {
         const int h = FrameSize(t, 1);
         ShowNumber(PS(t, 0x9328) + (FrameSize(t, 0) >> 1), h + PS(t, 0x932A) - 0x2D, 0, 0);
         return;

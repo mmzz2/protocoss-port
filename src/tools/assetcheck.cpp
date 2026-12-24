@@ -8,6 +8,9 @@
 //       목록의 줄마다 "지역 사건 인자 맵" 을 새 게임 상태(START.DAT)에서 하나씩 실행한다. 스페이스를
 //       주기적으로 누르고, 귀선 수 상한을 넘으면 멈춘다(출력 폴더가 있으면 그때 화면을 남긴다).
 //       엔진 오류(멈춤·잘못된 데이터)를 찾는 용도다.
+//   protocoss-assetcheck sweep-battle <원본 폴더> <첫 무리> <끝 무리> [출력 폴더]
+//       SAVE0 의 동료(체력을 크게 올린다)로 몬스터 무리마다 한 번씩 싸운다. 위 키(공격)와 엔터를 번갈아
+//       누른다. 몬스터 행동·마법·연출에서 엔진 오류가 나는지 본다.
 //   protocoss-assetcheck gamepad
 //       SDL 가상 게임패드로 앱의 게임패드 키 배치를 확인한다 (데이터 필요 없음)
 //   protocoss-assetcheck title-input <원본 폴더>
@@ -912,6 +915,102 @@ std::string SweepOne(const fs::GameData& data, int area, int event, int param, i
     return "OK";
 }
 
+// 무리 하나와 싸운다. 결과: WON, LOST, LIMIT, EMPTY, ERROR
+std::string SweepBattleOne(const fs::GameData& data, int group, std::uint64_t limit, const std::string& out_dir) {
+    video::Vga vga;
+    input::Keyboard keyboard;
+    audio::Mixer mixer;
+    system::RetraceClock clock;
+    clock.SetAutoAdvance(true);
+    bool started = false;
+    clock.SetPresenter([&] {
+        if (!started) return;
+        const auto r = clock.Retraces();
+        if (r > limit) throw StopCapture{};
+        switch (r % 24) {
+            case 0: keyboard.Press(input::scan::kUp); break;      // 공격
+            case 3: keyboard.Release(input::scan::kUp); break;
+            case 12: keyboard.Press(input::scan::kEnter); break;  // 대상 고르기, 글 넘기기
+            case 15: keyboard.Release(input::scan::kEnter); break;
+            default: break;
+        }
+        if (r % 24 == 6) {
+            keyboard.Press(input::scan::kSpace);
+        } else if (r % 24 == 9) {
+            keyboard.Release(input::scan::kSpace);
+        }
+    });
+    game::Engine engine(data, vga, keyboard, mixer, clock);
+    engine.Init();
+    const game::SaveStore store("", &data);
+    auto file = store.Read(0);
+    auto state = file ? game::GameState::Parse(std::move(*file)) : std::nullopt;
+    if (!state) return "ERROR no SAVE0.DAT";
+    for (int m = 0; m < 11; ++m) {  // 동료 체력 9999 (0x0007EB10 + m x 0x99, +0x0F 체력, +0x11 최대)
+        const std::uint32_t base = 0x7EB10 + 0x99 * static_cast<std::uint32_t>(m);
+        if (state->Mem8(base + 0x0A) != 1) continue;
+        for (std::uint32_t off : {0x0Fu, 0x11u}) {
+            state->Mem8(base + off) = 9999 & 0xFF;
+            state->Mem8(base + off + 1) = 9999 >> 8;
+        }
+    }
+    game::Field field(engine);
+    game::ScriptVm vm(engine, field, *state);
+    field.SetScript(&vm);
+    field.SetState(&*state);
+    game::Battle battle(engine, field, *state);
+    clock.SetTickHook([&field, &battle] {
+        field.OnTimerTick();
+        battle.Tick();
+    });
+    std::string result = "WON";
+    try {
+        vm.LoadArea(static_cast<int>(state->Area()));
+        game::FieldEntry entry;
+        entry.map = static_cast<int>(state->MapIndex());
+        entry.scroll_x = static_cast<int>(state->ScrollX());
+        entry.scroll_y = static_cast<int>(state->ScrollY());
+        entry.player_x = static_cast<int>(state->PlayerX());
+        entry.player_y = static_cast<int>(state->PlayerY());
+        entry.frame = state->Mem8(0x7E1FC);
+        entry.music = state->Var(4);
+        started = true;
+        field.Enter(entry);
+        if (!game::MonsterGroupExists(engine, group)) {
+            return "EMPTY";  // 쓰지 않는 칸 (원본은 이 무리로 싸우면 DOS 로 나간다)
+        }
+        field.BeforeBattle();
+        battle.Run(group, 0);
+        field.AfterBattle(0);
+    } catch (const StopCapture&) {
+        result = "LIMIT";
+    } catch (const game::GameOver&) {
+        result = "LOST";
+    } catch (const std::exception& e) {
+        return std::string("ERROR ") + e.what();
+    }
+    if (result == "LIMIT" && !out_dir.empty()) {
+        std::vector<std::uint8_t> screen(320 * 200);
+        vga.CaptureVisible(screen.data());
+        char name[64];
+        std::snprintf(name, sizeof(name), "/battle_%03d.ppm", group);
+        WritePpm((out_dir + name).c_str(), screen, vga.Dac());
+    }
+    return result;
+}
+
+int CommandSweepBattle(const fs::GameData& data, int first, int last, const std::string& out_dir) {
+    int errors = 0;
+    for (int g = first; g <= last; ++g) {
+        const std::string r = SweepBattleOne(data, g, 30000, out_dir);
+        errors += r.rfind("ERROR", 0) == 0 ? 1 : 0;
+        std::printf("BATTLE %d: %s\n", g, r.c_str());
+        std::fflush(stdout);
+    }
+    std::printf("BATTLE %d group(s), %d error(s)\n", last - first + 1, errors);
+    return errors == 0 ? 0 : 1;
+}
+
 int CommandSweep(const fs::GameData& data, const std::string& list, const std::string& out_dir) {
     std::size_t size = 0;
     void* p = SDL_LoadFile(list.c_str(), &size);
@@ -1073,6 +1172,9 @@ int main(int argc, char** argv) {
     }
     fs::GameData data({fs::DataSource::kDirectory, root});
     const std::string cmd = argv[1];
+    if (cmd == "sweep-battle" && argc >= 5) {
+        return CommandSweepBattle(data, std::atoi(argv[3]), std::atoi(argv[4]), argc >= 6 ? argv[5] : "");
+    }
     if (cmd == "sweep" && argc >= 4) {
         return CommandSweep(data, argv[3], argc >= 5 ? argv[4] : "");
     }
