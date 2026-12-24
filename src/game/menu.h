@@ -1,6 +1,7 @@
 // 필드 메뉴 (엔터, PROTOCOS.EXE 0x00018DCC) 와 세이브 칸 화면.
 //
 // 메뉴 칸: 0 저장, 1 상태, 2 아이템, 3 장비, 4 마법, 5 음량, 6 끝내기 (Esc 는 닫기).
+// 포트는 8번째 칸 7 치트를 더한다 (원본에 없는 칸, menu_cheat.cpp).
 // 그림은 IMENU.IMG, 인물 그림은 PEOPLE 의 동료 번호 묶음이다. 원본 함수를 거의 그대로 옮겼고,
 // 원본 전역 변수는 멤버로 바꾸고 주소를 주석에 남긴다. 세이브 칸은 GameState::Mem* 으로 원본 주소
 // 그대로 연다 (동료 0x0007EB10 + n x 0x99, 개수 0x0007EA38 / 0x0007EA5F 등).
@@ -8,7 +9,7 @@
 // 상점과 여관(스크립트 명령 0x10, 0x0B, 0x0C)도 같은 그림 묶음과 화면 도우미를 써서 여기에 둔다.
 //
 // 파일 나눔: menu.cpp (틀, 저장, 음량, 끝내기), menu_party.cpp (동료 고르기, 상태, 장비, 마법),
-// menu_items.cpp (아이템, 잠자기), menu_shop.cpp (상점, 마법 상점, 여관).
+// menu_items.cpp (아이템, 잠자기), menu_shop.cpp (상점, 마법 상점, 여관), menu_cheat.cpp (치트 칸).
 #pragma once
 
 #include <array>
@@ -68,6 +69,17 @@ private:
     int Quit();                // 0x00016DC8 (0 = 예)
     void Volume();             // 0x0001D994
     void DrawVolume(int sel);  // 0x0001D7FC
+    void EntryImage(int y, int slot, bool lit);  // 메뉴 칸 그림 (원본 7칸 + 치트 칸)
+    void TitleImage();                           // 하위 화면 제목
+
+    // ---- 치트 칸 (menu_cheat.cpp). 원본 그림 묶음으로 실행 중에 만든다. ----
+    static constexpr int kEntries = 8;  // 원본 7칸 + 치트
+    static constexpr int kCheatSlot = 7;
+    void BuildCheatEntry();
+    void DrawBar(int x, int y, const std::vector<std::uint8_t>& bar);
+    void Cheats();
+    std::array<std::vector<std::uint8_t>, 2> cheat_bar_;  // 112x16 픽셀: 흐림, 밝음 (0xFF = 비움)
+    std::vector<std::uint8_t> cheat_title_;               // 제목 글자 (112x16)
 
     // ---- 동료 (menu_party.cpp) ----
     int PickMember(int mode);                 // 0x0001AE4C (상태) / 0x00016B48 (장비) / 0x00018BD0 (마법)

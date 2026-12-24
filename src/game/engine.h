@@ -93,6 +93,8 @@ public:
     // 조합형 문자열을 한 색으로 그린다. '/' 와 다음 한 글자는 줄바꿈(16픽셀). x 가 0x14F 를 넘으면 멈춘다.
     void DrawText(int x, int y, const std::string& johab, std::uint8_t color, std::uint32_t page);
     const formats::Font& GameFont() const { return *font_; }
+    // 지금 불러 둔 그림 묶음 (없으면 nullptr)
+    const formats::ImageBank* Images() const { return image_bank_ ? &*image_bank_ : nullptr; }
     // 검은 그림자(+1, +1)를 깔고 그린다 (0x00014398, 대화창 이름)
     void DrawTextShadow(int x, int y, const std::string& johab, std::uint8_t color, std::uint32_t page);
     // 그림자 글자를 limit 바이트를 넘을 때마다 다음 줄(16픽셀)로 넘기며 쓴다. '/' 는 글자로 쓴다 (0x000144F0)

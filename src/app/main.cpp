@@ -396,6 +396,12 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
         return SDL_APP_CONTINUE;
     }
 
+    // 게임 메뉴의 치트 칸에서 바꾼 값을 설정 파일에 남긴다
+    if (app.engine && app.engine->Cheats() != app.settings.cheats) {
+        app.settings.cheats = app.engine->Cheats();
+        app.settings.Save(app.save_dir);
+    }
+
     // 치트 "게임 속도 2배"는 귀선 시계를 두 배로 돌린다 (게임 로직, 음악 박자가 함께 빨라진다)
     const double speed = app.engine && app.engine->CheatOn(protocoss::game::Cheat::kFast) ? 2.0 : 1.0;
     const Uint64 now = SDL_GetPerformanceCounter();
