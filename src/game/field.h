@@ -72,6 +72,10 @@ public:
     void SetBattle(std::function<void(int group, int flag)> battle) { battle_ = std::move(battle); }
     void ShowLocationName(const std::string& johab);  // 0x0001EB30
 
+    // ---- 스크립트 연출 (field_cutscene.cpp) ----
+    void PlayVis(const std::string& name, int frame_ticks, int music, bool restore);  // 0x000134B8 (스크립트 0x1A)
+    void Panorama();                                                                 // 0x00013994 (스크립트 0x1B)
+
     // ---- 자동 연출 (field_autoanim.cpp, 스크립트 0x00) ----
     void AutoAnimation(int index, bool fade, int music);
 

@@ -47,6 +47,7 @@
 #include "game/menu_key.h"
 #include "game/save_store.h"
 #include "game/script_vm.h"
+#include "game/scenes/ending.h"
 #include "game/scenes/title.h"
 
 namespace {
@@ -361,8 +362,9 @@ int CommandMaps(const fs::GameData& data) {
     return 0;
 }
 
-int WritePpm(const char* path, const std::vector<std::uint8_t>& screen, const std::array<std::uint8_t, 768>& dac) {
-    std::string ppm = "P6\n320 200\n255\n";
+int WritePpm(const char* path, const std::vector<std::uint8_t>& screen, const std::array<std::uint8_t, 768>& dac,
+             int width = 320, int height = 200) {
+    std::string ppm = "P6\n" + std::to_string(width) + " " + std::to_string(height) + "\n255\n";
     for (std::uint8_t c : screen) {
         for (int k = 0; k < 3; ++k) {
             const std::uint8_t v = dac[c * 3 + k];
@@ -673,11 +675,16 @@ int CommandMenu(const fs::GameData& data, int slot, const std::string& out_dir, 
         if (!t.empty() && t[0] == 'w') {
             until = r + static_cast<std::uint64_t>(std::atoi(t.c_str() + 1));
         } else if (t == "s") {
-            std::vector<std::uint8_t> screen(320 * 200);
-            vga.CaptureVisible(screen.data());
             char name[32];
             std::snprintf(name, sizeof(name), "/menu_%02d.ppm", shot++);
-            WritePpm((out_dir + name).c_str(), screen, vga.Dac());
+            if (vga.HiRes()) {
+                std::vector<std::uint8_t> screen(vga.HiResPixels(), vga.HiResPixels() + 640 * 480);
+                WritePpm((out_dir + name).c_str(), screen, vga.Dac(), 640, 480);
+            } else {
+                std::vector<std::uint8_t> screen(320 * 200);
+                vga.CaptureVisible(screen.data());
+                WritePpm((out_dir + name).c_str(), screen, vga.Dac());
+            }
         }
     });
     game::Engine engine(data, vga, keyboard, mixer, clock);
@@ -748,6 +755,9 @@ int CommandMenu(const fs::GameData& data, int slot, const std::string& out_dir, 
             vm.LoadArea(area);
             state->Var(0) = static_cast<std::uint16_t>(event);
             vm.Run(static_cast<std::uint16_t>(param));
+        } else if (direct == "ending") {
+            game::RunEnding(engine);
+            std::printf("MENU ending finished\n");
         } else if (direct.rfind("pspell", 0) == 0) {
             char* end = nullptr;
             const int group = static_cast<int>(std::strtol(direct.c_str() + 6, &end, 10));

@@ -314,7 +314,13 @@ int OplMusic::Step() {
                 pos_ += 4;
                 divisor_ = static_cast<std::uint16_t>(usec / 1000 * 0x4AA / song_->ticks_per_beat);
             } else {
-                pos_ = 0;  // 끝: 원본 게임은 언제나 되풀이한다 (0x00076EA4 = 1)
+                // 끝 (0x0006627E): 되풀이하면 처음으로, 아니면 모든 음을 끄고 멈춘다
+                if (!loop_) {
+                    enabled_ = false;
+                    AllNotesOff();
+                    return 0x7FFFFFFF;
+                }
+                pos_ = 0;
             }
         }
         const int d = ReadVlq();
@@ -337,8 +343,9 @@ void OplMusic::OnTimer() {
 
 // ---------------------------------------------------------------------------
 
-void OplMusic::Play(formats::Mfa song) {
+void OplMusic::Play(formats::Mfa song, bool loop) {
     std::lock_guard<std::mutex> lock(mutex_);
+    loop_ = loop;
     if (song_) {
         enabled_ = false;
         AllNotesOff();

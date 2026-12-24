@@ -2,6 +2,7 @@
 add_library(protocoss_core STATIC
     core/audio/mixer.cpp
     core/audio/opl_music.cpp
+    core/formats/amos_movie.cpp
     core/formats/font.cpp
     core/formats/image_bank.cpp
     core/formats/map.cpp
@@ -24,6 +25,7 @@ add_library(protocoss_core STATIC
     game/engine.cpp
     game/field.cpp
     game/field_autoanim.cpp
+    game/field_cutscene.cpp
     game/field_dialogue.cpp
     game/field_events.cpp
     game/field_loop.cpp
@@ -37,6 +39,7 @@ add_library(protocoss_core STATIC
     game/menu_key.cpp
     game/menu_party.cpp
     game/save_store.cpp
+    game/scenes/ending.cpp
     game/scenes/prologue.cpp
     game/scenes/title.cpp
     game/screen_warp.cpp

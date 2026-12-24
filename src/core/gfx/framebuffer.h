@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace protocoss::gfx {
 
@@ -32,7 +33,13 @@ private:
 
 class Framebuffer {
 public:
+    Framebuffer() : pixels_(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, 0) {}
+
     void Clear(std::uint8_t index);
+    // 크기를 바꾼다 (엔딩의 640x480). 같으면 그대로.
+    void Resize(int width, int height);
+    int Width() const { return width_; }
+    int Height() const { return height_; }
 
     std::uint8_t* Pixels() { return pixels_.data(); }
     const std::uint8_t* Pixels() const { return pixels_.data(); }
@@ -41,7 +48,9 @@ public:
     void ConvertToXrgb8888(const Palette& palette, void* dst, int pitch) const;
 
 private:
-    std::array<std::uint8_t, kScreenWidth * kScreenHeight> pixels_{};
+    int width_ = kScreenWidth;
+    int height_ = kScreenHeight;
+    std::vector<std::uint8_t> pixels_;
 };
 
 }  // namespace protocoss::gfx
