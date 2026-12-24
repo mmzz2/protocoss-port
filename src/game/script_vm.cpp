@@ -11,6 +11,21 @@
 
 namespace protocoss::game {
 
+// 0x00012688: 소환수 kind 의 기록을 SB_PARA.LST 의 레벨 level 칸으로 채운다 (스크립트 0x0E, 전투에서 레벨이 오를 때)
+void GainSummon(Engine& e, GameState& state, int kind, int level) {
+    const auto table = e.ReadOrThrow(".\\DATA\\SB_PARA.LST");
+    const std::size_t at = static_cast<std::size_t>(kind) * 0xE6 + static_cast<std::size_t>(level - 1) * 0x2E;
+    if (level <= 0 || kind < 0 || kind >= 7 || at + 0x2E > table.size()) {
+        throw EngineError("bad summon " + std::to_string(kind) + " level " + std::to_string(level));
+    }
+    const std::uint32_t base = 0x80AFC + 0x2E * static_cast<std::uint32_t>(kind);
+    for (std::uint32_t i = 0; i < 0x2E; ++i) {
+        state.Mem8(base + i) = table[at + i];
+    }
+    state.Mem8(base) = 1;
+    state.Mem8(base + 0x24) = static_cast<std::uint8_t>(level);
+}
+
 namespace {
 
 // 아직 옮기지 않은 명령의 피연산자 형식 (w = 워드, s = 문자열). docs/formats/script.md 와 같다.
@@ -318,20 +333,10 @@ bool ScriptVm::Step() {
         case 0x14:  // 소환수를 잃는다 (0x00013014)
             state_.Mem8(0x80AFC + 0x2E * static_cast<std::uint32_t>(Word())) = 0;
             return true;
-        case 0x0E: {  // 소환수 kind 를 레벨 level 로 얻는다 (0x00012688, SB_PARA.LST)
+        case 0x0E: {  // 소환수 kind 를 레벨 level 로 얻는다
             const std::uint16_t kind = Word();
             const std::uint16_t level = Word();
-            const auto table = e_.ReadOrThrow(".\\DATA\\SB_PARA.LST");
-            const std::size_t at = static_cast<std::size_t>(kind) * 0xE6 + static_cast<std::size_t>(level - 1) * 0x2E;
-            if (level == 0 || at + 0x2E > table.size()) {
-                throw EngineError("script: bad summon " + std::to_string(kind) + " level " + std::to_string(level));
-            }
-            const std::uint32_t base = 0x80AFC + 0x2E * static_cast<std::uint32_t>(kind);
-            for (std::uint32_t i = 0; i < 0x2E; ++i) {
-                state_.Mem8(base + i) = table[at + i];
-            }
-            state_.Mem8(base) = 1;
-            state_.Mem8(base + 0x24) = static_cast<std::uint8_t>(level);
+            GainSummon(e_, state_, kind, level);
             return true;
         }
         case 0x04:

@@ -552,8 +552,10 @@ void Battle::PanelMode(int mode, int sub) {
             if (sub == 3) {
                 Keep();
             }
-            // 열린 목록 (0x000549A0 / 0x0002DAA3 / 0x00054192 / 0x000581A5). 소환 목록 (4) 은 소환과 함께 옮긴다.
-            if (mode == 3) {
+            // 열린 목록 (0x000549A0 / 0x0002DAA3 / 0x00054192 / 0x000581A5)
+            if (mode == 4) {
+                DrawSummons();
+            } else if (mode == 3) {
                 DrawList(orb_list_, 4, false);
             } else if (mode == 5) {
                 DrawList(learned_list_, 4, true);

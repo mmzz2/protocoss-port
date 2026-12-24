@@ -240,6 +240,22 @@ private:
     bool CastOnAlly();           // 0x000533EE
     void BuildSummons();         // 0x0002D952
     bool Summon();               // 0x0002F8A3
+    // 소환수 기록 (0x00080AFC + 0x2E x k): +0x01 이름, +0x16 기술 이름, +0x23 속성, +0x24 레벨, +0x25 모두에게,
+    // +0x26 기운, +0x2A 다음 레벨까지, +0x2C 힘
+    std::uint8_t& SB(int k, int off);
+    int SB16(int k, int off) const;
+    void SetSB16(int k, int off, int v);
+    std::string SummonText(int k, int off) const;
+    void DrawSummons();          // 0x0002DAA3
+    bool SummonTarget(int k);    // 0x0002DC9A
+    void SummonBanner(int k);    // 0x0002EC30
+    void SummonEffect(int k);    // 0x00071C7B 표
+    void SummonVisAt(const std::string& name, int k);  // 0x0002E77B
+    void SummonFly(int x, int y, int dx, int dy);      // 0x0002EB4B
+    void SummonStrike(int k);    // 0x0002ECFA
+    void SummonDamage(int k);    // 0x0002E538 / 0x0002E102
+    void SummonSpend(int k);     // 0x0002E030
+    void KeepShown();            // 0x0002CB5F(보이는 페이지 -> 깨끗한 페이지) + 0x00064E1E
 
     // ---- 마법 효과 (battle_spell.cpp) ----
     void PartySpell(int n);      // 0x00071DF4 표
@@ -546,6 +562,9 @@ private:
     int orb_ = 0;                // 0x00071F5C: 장착한 구슬 - 1
     int chosen_spell_ = 0xFF;    // 0x00071F67
     int summon_count_ = 0;       // 0x00080C45
+    std::array<std::uint8_t, 7> summon_list_{};  // 0x00080C3E
+    int summon_sel_ = 0;         // 0x00071C3C
+    std::optional<formats::ImageBank> extra_;    // GRP/EXTRA.SPR: 소환 목록의 그림 (목록이 열린 동안만)
 };
 
 }  // namespace protocoss::game

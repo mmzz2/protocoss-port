@@ -137,11 +137,10 @@ void Battle::Setup(int group, int flag) {
     LoadMonsterSprites();
     LoadMonsterParams();
     LoadSounds();  // 원본은 소리 장치가 있을 때 맨 끝에서 읽는다. 진입 효과음에도 쓰므로 먼저 읽는다.
-    // 0x000612CA: 전투 음악 (BS000~ 중 하나, flag 가 0 이면 무작위)
-    if (flag == 0) {
-        Rand(4);
-    }
-    SDL_Log("battle: music (FM music is not implemented yet)");
+    // 0x000612CA: 전투 음악. 보통 전투는 BS000~BS003 중 무작위, 보스 전투 (flag) 는 BS004.
+    // 음악 재생기 (MFA) 는 7단계에서 넣는다. 지금은 곡만 고르고 로그를 남긴다.
+    const int track = flag == 0 ? Rand(4) : 4;
+    SDL_Log("battle: music BS00%d.MFA (FM music is not implemented yet)", track);
     if (flag == 0) {
         EnterShatter();
     } else {
@@ -763,9 +762,9 @@ void Battle::ShowLevelUp() {
             ShowBackground();
             DrawParty();
             Keep();
-            SDL_Log("battle: level up (LEVEL0.VIS / LEVEL1.VIS playback is not implemented yet)");
+            PlayVisOverlay("LEVEL0.VIS");
             e_.PlaySfx(7);
-            e_.Delay(18);
+            PlayVisOverlay("LEVEL1.VIS");
             ShowBackground();
             DrawParty();
             return;

@@ -5959,7 +5959,7 @@ void Battle::PSpellLaughter() {
             continue;
         }
         Sfx(0x24);
-        PlayVisOverlay("NW-KKF3.VIS", false, vx - 0x10, vy - 0x10);
+        PlayVisOverlay("NW-KKF3.VIS", false, vx, vy);
     }
     WindDamageAll();
 }

@@ -19,6 +19,9 @@ class Engine;
 class Field;
 class GameState;
 
+// 0x00012688: 소환수 kind 를 레벨 level 로 얻는다 (SB_PARA.LST)
+void GainSummon(Engine& e, GameState& state, int kind, int level);
+
 class ScriptVm {
 public:
     ScriptVm(Engine& engine, Field& field, GameState& state) : e_(engine), field_(field), state_(state) {}
