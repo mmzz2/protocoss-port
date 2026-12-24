@@ -61,7 +61,7 @@ endif()
 find_package(Threads REQUIRED)
 target_link_libraries(protocoss_core PUBLIC Threads::Threads)
 
-set(PROTOCOSS_APP_SOURCES app/main.cpp app/settings.cpp app/touch_overlay.cpp)
+set(PROTOCOSS_APP_SOURCES app/main.cpp app/gamepad_input.cpp app/settings.cpp app/touch_overlay.cpp)
 
 if(ANDROID)
     # SDLActivity는 libmain.so 의 SDL_main 을 부른다.
@@ -76,7 +76,7 @@ else()
             $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:protocoss>)
 
     # 검증 도구 (tools/verify_engine.py)
-    add_executable(protocoss-assetcheck tools/assetcheck.cpp)
+    add_executable(protocoss-assetcheck tools/assetcheck.cpp app/gamepad_input.cpp)
     target_link_libraries(protocoss-assetcheck PRIVATE protocoss_core)
     target_compile_definitions(protocoss-assetcheck PRIVATE SDL_MAIN_HANDLED)
     add_custom_command(TARGET protocoss-assetcheck POST_BUILD

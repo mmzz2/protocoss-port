@@ -85,7 +85,11 @@ void Field::PlayVis(const std::string& name, int frame_ticks, int music, bool re
     if (change) {
         e_.PlayMusic(music_);
     }
+    // 원본은 배경만 다시 그리고 페이지를 한 번 넘긴 뒤 ((*0x0007FD40)()) 밝힌다. 스프라이트는 그리지 않는다.
+    // 자동 연출 도중(C 명령)에 불리면 주인공은 배우 0 으로 그려지므로, 여기서 주인공을 그리면 연출 전 자리에
+    // 지워지지 않는 주인공이 하나 더 남는다.
     DrawScreen(scroll_x_, scroll_y_);
+    e_.Flip();
     for (int k = 0; k <= 0x40; ++k) {
         e_.SetDacFraction(k, 0x40);
         if (change) {
@@ -93,7 +97,6 @@ void Field::PlayVis(const std::string& name, int frame_ticks, int music, bool re
         }
     }
     e_.faded_in = true;
-    ShowFrames(1);
     active_ = true;
 }
 

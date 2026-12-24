@@ -4,6 +4,8 @@
 //       그림, VIS 프레임, 한글 글리프를 디코딩해 CRC32 를 한 줄씩 낸다. Python 디코더와 대조한다.
 //   protocoss-assetcheck selftest
 //       데이터 없이 도는 검사 (메뉴 키 반복, 지연 시간)
+//   protocoss-assetcheck gamepad
+//       SDL 가상 게임패드로 앱의 게임패드 키 배치를 확인한다 (데이터 필요 없음)
 //   protocoss-assetcheck title-input <원본 폴더>
 //       타이틀에 키 입력을 넣어 메뉴 선택이 되는지 확인한다.
 //   protocoss-assetcheck title <원본 폴더> <출력.ppm> [귀선 수]
@@ -27,6 +29,7 @@
 #include <string>
 #include <vector>
 
+#include "app/gamepad_input.h"
 #include "core/audio/mixer.h"
 #include "core/formats/font.h"
 #include "core/formats/image_bank.h"
@@ -808,11 +811,119 @@ int CommandMenu(const fs::GameData& data, int slot, const std::string& out_dir, 
     return 0;
 }
 
+// SDL 가상 게임패드를 붙여 단추·스틱이 원본 키로 바뀌는지 본다.
+int CommandGamepad() {
+    if (!SDL_Init(SDL_INIT_GAMEPAD)) {
+        std::printf("GAMEPAD FAIL init: %s\n", SDL_GetError());
+        return 1;
+    }
+    input::Keyboard keyboard;
+    int failures = 0;
+    {
+        app::GamepadInput pad(keyboard);
+        const auto pump = [&] {
+            SDL_UpdateJoysticks();
+            SDL_Event e;
+            while (SDL_PollEvent(&e)) {
+                pad.HandleEvent(e);
+            }
+            pad.Update();
+        };
+        const auto check = [&](const char* what, bool ok) {
+            std::printf("  %-34s %s\n", what, ok ? "ok" : "FAIL");
+            failures += ok ? 0 : 1;
+        };
+        SDL_VirtualJoystickDesc desc;
+        SDL_INIT_INTERFACE(&desc);
+        desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+        desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+        desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+        desc.name = "protocoss virtual pad";
+        const SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
+        SDL_Joystick* joy = id ? SDL_OpenJoystick(id) : nullptr;
+        if (!joy) {
+            std::printf("GAMEPAD FAIL virtual joystick: %s\n", SDL_GetError());
+            SDL_Quit();
+            return 1;
+        }
+        pump();
+        check("connected", pad.Connected());
+        check("not in use before input", !pad.InUse());
+        const auto button = [&](SDL_GamepadButton b, bool down) {
+            SDL_SetJoystickVirtualButton(joy, b, down);
+            pump();
+        };
+        const auto wait_hold = [&] {
+            SDL_Delay(130);  // 최소 유지 시간이 지나도록
+            pump();
+        };
+        button(SDL_GAMEPAD_BUTTON_SOUTH, true);
+        check("A -> space", keyboard.Take(input::scan::kSpace));
+        check("in use after input", pad.InUse());
+        button(SDL_GAMEPAD_BUTTON_SOUTH, false);
+        wait_hold();
+        button(SDL_GAMEPAD_BUTTON_EAST, true);
+        check("B -> esc", keyboard.Take(input::scan::kEsc));
+        button(SDL_GAMEPAD_BUTTON_EAST, false);
+        wait_hold();
+        button(SDL_GAMEPAD_BUTTON_WEST, true);
+        check("X -> enter", keyboard.Take(input::scan::kEnter));
+        button(SDL_GAMEPAD_BUTTON_WEST, false);
+        wait_hold();
+        button(SDL_GAMEPAD_BUTTON_NORTH, true);
+        check("Y -> nothing", keyboard.LastPressed() == input::scan::kEnter);
+        button(SDL_GAMEPAD_BUTTON_NORTH, false);
+        const struct { SDL_GamepadButton b; std::uint8_t code; const char* name; } dirs[] = {
+            {SDL_GAMEPAD_BUTTON_DPAD_UP, input::scan::kUp, "dpad up -> up"},
+            {SDL_GAMEPAD_BUTTON_DPAD_DOWN, input::scan::kDown, "dpad down -> down"},
+            {SDL_GAMEPAD_BUTTON_DPAD_LEFT, input::scan::kLeft, "dpad left -> left"},
+            {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, input::scan::kRight, "dpad right -> right"},
+        };
+        for (const auto& d : dirs) {
+            button(d.b, true);
+            const bool down = keyboard.Down(d.code);
+            button(d.b, false);
+            const bool held = keyboard.Down(d.code);  // 최소 유지 시간 동안은 남는다
+            wait_hold();
+            check(d.name, down && held && !keyboard.Down(d.code));
+        }
+        const struct { SDL_GamepadAxis axis; Sint16 v; std::uint8_t code; const char* name; } sticks[] = {
+            {SDL_GAMEPAD_AXIS_LEFTX, -30000, input::scan::kLeft, "stick left -> left"},
+            {SDL_GAMEPAD_AXIS_LEFTX, 30000, input::scan::kRight, "stick right -> right"},
+            {SDL_GAMEPAD_AXIS_LEFTY, -30000, input::scan::kUp, "stick up -> up"},
+            {SDL_GAMEPAD_AXIS_LEFTY, 30000, input::scan::kDown, "stick down -> down"},
+        };
+        for (const auto& st : sticks) {
+            SDL_SetJoystickVirtualAxis(joy, st.axis, st.v);
+            pump();
+            const bool down = keyboard.Down(st.code);
+            SDL_SetJoystickVirtualAxis(joy, st.axis, static_cast<Sint16>(st.v / 2));  // 누름과 뗌 사이: 그대로
+            pump();
+            wait_hold();
+            const bool kept = keyboard.Down(st.code);
+            SDL_SetJoystickVirtualAxis(joy, st.axis, 0);
+            pump();
+            wait_hold();
+            check(st.name, down && kept && !keyboard.Down(st.code));
+        }
+        SDL_CloseJoystick(joy);
+        SDL_DetachVirtualJoystick(id);
+        pump();
+        check("disconnected", !pad.Connected() && !pad.InUse());
+    }
+    SDL_Quit();
+    std::printf("GAMEPAD %s\n", failures == 0 ? "OK" : "FAIL");
+    return failures == 0 ? 0 : 1;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     if (argc >= 2 && std::string(argv[1]) == "selftest") {
         return CommandSelfTest();
+    }
+    if (argc >= 2 && std::string(argv[1]) == "gamepad") {
+        return CommandGamepad();
     }
     if (argc < 3) {
         std::fprintf(stderr, "usage: %s selftest | crc <game> | title <game> <out.ppm> [retraces] | title-input <game>\n", argv[0]);
