@@ -46,7 +46,9 @@ class Vis:
         """프레임마다 64000바이트 인덱스 화면(bytes)을 순서대로 낸다."""
         screen = bytearray(WIDTH * HEIGHT)
         produced = 0
-        for b in range(self.block_count):
+        # 블록은 파일 안에서 재생 순서대로 놓여 있지 않을 수 있다. 원본은 프레임 번호로 블록을 찾는다 (0x0002C400).
+        order = sorted(range(self.block_count), key=lambda b: self.block_info[b][0])
+        for b in order:
             frames, sizes, stream = self._block(b)
             p = 0
             for f in range(frames):
