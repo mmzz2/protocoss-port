@@ -29,7 +29,8 @@ constexpr int kLoadTitle = 0xF3;
 constexpr int kVolumeMusic = 0x113, kVolumeSfx = 0x114;
 constexpr int kKnobMusic = 0x114, kKnobSfx = 0x11A;  // + 단계 (1~6)
 
-constexpr std::uint8_t kEntryY[7] = {54, 72, 90, 108, 126, 144, 162};     // 0x0007154E
+// 0x0007154E. 마지막 180 은 포트의 치트 칸이다.
+constexpr std::uint8_t kEntryY[8] = {54, 72, 90, 108, 126, 144, 162, 180};
 constexpr int kClosePieceX[4] = {112, 104, 80, 56};                         // 0x00014D60
 constexpr int kTitleX[7] = {158, 148, 162, 141, 157, 152, 145};             // 0x00014D70
 // 음량 손잡이 위치 (0x00071532: [음악 x, 음악 y, 효과음 x, 효과음 y] x 단계 0~6)
@@ -224,6 +225,7 @@ int Menu::Run() {
     e_.ClearKeys();
     EnterMenu();
     e_.LoadImageBank("IMENU.IMG");
+    BuildCheatEntry();
     LoadParty();
     bool open = true;
     cursor_ = 3;
@@ -251,6 +253,9 @@ int Menu::Run() {
                 break;
             case 5:
                 Volume();
+                break;
+            case kCheatSlot:
+                Cheats();
                 break;
             case 6:
                 if (Quit() == 0) {
@@ -302,7 +307,7 @@ void Menu::OpenAnimation() {
     const int target = kEntryY[cursor_];
     int y = 0x10;
     do {
-        Image(0x78, y, kEntryLit + cursor_);
+        EntryImage(y, cursor_, true);
         Present();
         y += 6;
     } while (y <= target);
@@ -330,41 +335,61 @@ void Menu::OpenAnimation() {
                     draw_y = py;
                     py += 0x12;
                 }
-                if (draw_index > 0x46 && draw_index < 0x4E) {
-                    Image(0x78, draw_y, draw_index);
-                }
+                EntryImage(draw_y, draw_index - kEntry, false);
             } else {
-                if (index > 0x46 && index < 0x4E) {
-                    Image(0x78, py, index);
-                }
+                EntryImage(py, index - kEntry, false);
                 ++index;
                 py += 0x12;
             }
         }
-        Image(0x78, target, kEntryLit + cursor_);
+        EntryImage(target, cursor_, true);
         Present();
     }
 }
 
+bool Menu::SaveAllowed() const { return state_.Var(2) != 0 || e_.CheatOn(Cheat::kSaveAnywhere); }
+
 // 0x00019F3C
 void Menu::DrawEntries() {
-    for (int i = 0; i < 7; ++i) {
-        Image(0x78, kEntryY[i], kEntry + i);
+    for (int i = 0; i < kEntries; ++i) {
+        EntryImage(kEntryY[i], i, false);
     }
-    Image(0x78, kEntryY[cursor_], kEntryLit + cursor_);
+    EntryImage(kEntryY[cursor_], cursor_, true);
     Present();
+}
+
+// 칸 그림: 원본 7칸은 IMENU.IMG, 치트 칸은 BuildCheatEntry 가 만든 그림. 범위 밖은 그리지 않는다
+// (펼치기 애니메이션이 앞뒤 칸 번호를 넘겨 부른다).
+void Menu::EntryImage(int y, int slot, bool lit) {
+    if (slot < 0 || slot >= kEntries) {
+        return;
+    }
+    if (slot == kCheatSlot) {
+        DrawBar(0x78, y, cheat_bar_[lit ? 1 : 0]);
+    } else {
+        Image(0x78, y, (lit ? kEntryLit : kEntry) + slot);
+    }
+}
+
+void Menu::TitleImage() {
+    if (cursor_ == kCheatSlot) {
+        DrawBar(0x10 + (0x140 - 112) / 2, 0x11, cheat_title_);
+    } else {
+        Image(kTitleX[cursor_], 0x13, kTitle + cursor_);
+    }
 }
 
 // 0x0001ACFC
 int Menu::Select() {
-    int chosen = 7;
+    constexpr int kCancel = -1;
+    int chosen = kCancel;
     bool on = true;
     while (on) {
         DrawEntries();
         const int key = Key();
         if (key == 0x01) {
             Sfx(8);
-            chosen = 7;
+            chosen = kCancel;
             on = false;
         } else if (key == 0x1C) {
             Sfx(8);
@@ -373,25 +398,25 @@ int Menu::Select() {
         } else if (key == 0x48) {
             Sfx(0x0C);
             const int old = cursor_--;
-            // 저장 칸은 변수 2번이 0 이면 건너뛴다 (0x0007E2A4)
-            if (state_.Var(2) == 0 && cursor_ == 0) {
+            // 저장 칸은 변수 2번이 0 이면 건너뛴다 (0x0007E2A4). 치트로 풀 수 있다.
+            if (!SaveAllowed() && cursor_ == 0) {
                 cursor_ = old - 2;
             }
             if (cursor_ < 0) {
-                cursor_ = 6;
+                cursor_ = kEntries - 1;
             }
         } else if (key == 0x50) {
             Sfx(0x0C);
-            if (++cursor_ > 6) {
+            if (++cursor_ > kEntries - 1) {
                 cursor_ = 0;
             }
-            if (state_.Var(2) == 0 && cursor_ == 0) {
+            if (!SaveAllowed() && cursor_ == 0) {
                 cursor_ = 1;
             }
         }
     }
     CollapseAnimation();
-    if (chosen != 7) {
+    if (chosen != kCancel) {
         SubmenuFrame();
     }
     return chosen;
@@ -425,23 +450,19 @@ void Menu::CollapseAnimation() {
                     draw_y = py;
                     py += 0x12;
                 }
-                if (draw_index > 0x46 && draw_index < 0x4E) {
-                    Image(0x78, draw_y, draw_index);
-                }
+                EntryImage(draw_y, draw_index - kEntry, false);
             } else {
-                if (index > 0x46 && index < 0x4E) {
-                    Image(0x78, py, index);
-                }
+                EntryImage(py, index - kEntry, false);
                 ++index;
                 py += 0x12;
             }
         }
-        Image(0x78, target, kEntryLit + cursor_);
+        EntryImage(target, cursor_, true);
         Present();
     }
     int y = target;
     do {
-        Image(0x78, y, kEntryLit + cursor_);
+        EntryImage(y, cursor_, true);
         Present();
         y -= 6;
     } while (y > 0x0F);
@@ -450,7 +471,7 @@ void Menu::CollapseAnimation() {
 // 0x00019658
 void Menu::SubmenuFrame() {
     Image(0x10, 0x10, kBackground);
-    Image(kTitleX[cursor_], 0x13, kTitle + cursor_);
+    TitleImage();
     if (cursor_ >= 0 && cursor_ <= 6) {
         Image(0x10, 0x10, kPanel + cursor_);
     }
@@ -466,7 +487,7 @@ void Menu::CloseAnimation() {
     video::CopyRectWrapDest(e_.Vga(), 8, 8, 0x150, 0xD8, C(), D());
     for (int k = 3; k >= 0; --k) {
         Image(kClosePieceX[k], 0x10, kClosePiece + k);
-        Image(kTitleX[cursor_], 0x13, kTitle + cursor_);
+        TitleImage();
         e_.Flip();
         video::CopyRectWrapSource(e_.Vga(), 8, 8, 0x150, 0xD8, D(), C());
         e_.Delay(1);

@@ -2,7 +2,8 @@
 // 원본 키보드 상태표(input::Keyboard)의 키 누름으로 바꾼다. 원본 게임은 키보드만 쓰므로 엔진은 그대로다.
 //
 // 그리기와 판정은 창의 픽셀 좌표로 한다 (게임 화면은 가운데 4:3, 오버레이는 양옆 여백까지 쓴다).
-// 표시 방식(보임·흐림·숨김)은 오른쪽 위 작은 단추로 바꾸고, 설정 파일에 남긴다 (settings.h).
+// 오른쪽 위 작은 단추는 포트 설정 화면을 연다 (settings_screen.h). 표시 방식(보임·흐림·숨김)은 거기서 바꾸고,
+// 설정 파일에 남긴다 (settings.h).
 #pragma once
 
 #include <SDL3/SDL.h>
@@ -29,7 +30,7 @@ public:
     bool Active() const { return active_; }
     void SetActive(bool active) { active_ = active; }
 
-    // 손가락 이벤트를 처리한다. 표시 방식을 바꿨으면 true (설정을 저장한다).
+    // 손가락 이벤트를 처리한다. 오른쪽 위 설정 단추를 눌렀으면 true.
     bool HandleEvent(SDL_Renderer* renderer, const SDL_Event& event);
     // 창 좌표로 그린다 (게임 화면을 그린 뒤 부른다)
     void Render(SDL_Renderer* renderer);

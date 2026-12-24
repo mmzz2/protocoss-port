@@ -444,6 +444,7 @@ void Battle::SummonDamage(int k) {
                 dmg /= 5;
             }
         }
+        dmg = Boost(dmg);
         if (MI(m, 0x4F) < dmg) {
             dmg = MI(m, 0x4F);
             SetMI(m, 0x4F, 0);

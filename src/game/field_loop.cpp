@@ -67,6 +67,10 @@ void Field::CheckEncounter() {
         SDL_Log("field: encounter cell points to empty monster group %d, skipped", group);
         return;
     }
+    // 치트: 전투 칸을 하나 걸러 하나씩 그냥 지나간다. 난수를 쓰지 않아 원본의 난수 흐름이 그대로다.
+    if (e_.CheatOn(Cheat::kFewerBattles) && (skip_encounter_ = !skip_encounter_)) {
+        return;
+    }
     EncounterSpin();
     battle_(group, 0);
 }

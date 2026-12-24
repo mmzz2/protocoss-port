@@ -5,6 +5,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -20,6 +21,7 @@
 #include "core/input/keyboard.h"
 #include "core/system/retrace_clock.h"
 #include "core/video/vga.h"
+#include "game/cheats.h"
 
 namespace protocoss::game {
 
@@ -91,6 +93,8 @@ public:
     // 조합형 문자열을 한 색으로 그린다. '/' 와 다음 한 글자는 줄바꿈(16픽셀). x 가 0x14F 를 넘으면 멈춘다.
     void DrawText(int x, int y, const std::string& johab, std::uint8_t color, std::uint32_t page);
     const formats::Font& GameFont() const { return *font_; }
+    // 지금 불러 둔 그림 묶음 (없으면 nullptr)
+    const formats::ImageBank* Images() const { return image_bank_ ? &*image_bank_ : nullptr; }
     // 검은 그림자(+1, +1)를 깔고 그린다 (0x00014398, 대화창 이름)
     void DrawTextShadow(int x, int y, const std::string& johab, std::uint8_t color, std::uint32_t page);
     // 그림자 글자를 limit 바이트를 넘을 때마다 다음 줄(16픽셀)로 넘기며 쓴다. '/' 는 글자로 쓴다 (0x000144F0)
@@ -126,6 +130,11 @@ public:
     // ---- 음량 ----
     // 메뉴의 음량 단계 (0x0007B868: [0] 음악, [1] 효과음, 0~6). 세이브의 변수 298, 299 로 오간다.
     std::array<std::uint16_t, 2> volume_level{6, 6};
+
+    // ---- 치트 (cheats.h). 앱(메인 스레드)이 바꾸고 게임 스레드가 읽는다. ----
+    bool CheatOn(Cheat c) const { return (cheats_.load(std::memory_order_relaxed) & static_cast<std::uint32_t>(c)) != 0; }
+    std::uint32_t Cheats() const { return cheats_.load(std::memory_order_relaxed); }
+    void SetCheats(std::uint32_t bits) { cheats_.store(bits & kAllCheats, std::memory_order_relaxed); }
     int music_volume = 127;  // 0x00071644 (0~127)
     int sfx_volume = 64;     // 0x00071648 (0~64)
     void ApplyVolumeLevels();  // 단계 -> 음량 (표 0x00071524 / 0x0007152B)
@@ -159,6 +168,7 @@ private:
     std::array<std::uint8_t, 768> palette_{};  // 0x0007FA40: 페이드의 목표 팔레트
     std::optional<formats::ImageBank> image_bank_;
     std::optional<formats::Font> font_;
+    std::atomic<std::uint32_t> cheats_{0};
     std::optional<formats::ImageBank> common_;
     std::optional<formats::LeImage> original_exe_;
     std::vector<std::uint8_t> items_, weapons_, magic_;
