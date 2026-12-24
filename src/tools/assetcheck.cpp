@@ -11,6 +11,8 @@
 //   protocoss-assetcheck sweep-battle <원본 폴더> <첫 무리> <끝 무리> [출력 폴더]
 //       SAVE0 의 동료(체력을 크게 올린다)로 몬스터 무리마다 한 번씩 싸운다. 위 키(공격)와 엔터를 번갈아
 //       누른다. 몬스터 행동·마법·연출에서 엔진 오류가 나는지 본다.
+//   protocoss-assetcheck sweep-spell <원본 폴더> <무리> [출력 폴더]
+//       마법 87개를 하나씩 첫 동료가 한 번, 몬스터가 한 번 쓰게 하고 그 무리와 싸운다.
 //   protocoss-assetcheck gamepad
 //       SDL 가상 게임패드로 앱의 게임패드 키 배치를 확인한다 (데이터 필요 없음)
 //   protocoss-assetcheck title-input <원본 폴더>
@@ -916,7 +918,8 @@ std::string SweepOne(const fs::GameData& data, int area, int event, int param, i
 }
 
 // 무리 하나와 싸운다. 결과: WON, LOST, LIMIT, EMPTY, ERROR
-std::string SweepBattleOne(const fs::GameData& data, int group, std::uint64_t limit, const std::string& out_dir) {
+std::string SweepBattleOne(const fs::GameData& data, int group, std::uint64_t limit, const std::string& out_dir,
+                           int party_spell = -1, int monster_spell = -1) {
     video::Vga vga;
     input::Keyboard keyboard;
     audio::Mixer mixer;
@@ -959,6 +962,8 @@ std::string SweepBattleOne(const fs::GameData& data, int group, std::uint64_t li
     field.SetScript(&vm);
     field.SetState(&*state);
     game::Battle battle(engine, field, *state);
+    if (party_spell >= 0) battle.ForcePartySpell(party_spell);
+    if (monster_spell >= 0) battle.ForceMonsterSpell(monster_spell);
     clock.SetTickHook([&field, &battle] {
         field.OnTimerTick();
         battle.Tick();
@@ -993,7 +998,7 @@ std::string SweepBattleOne(const fs::GameData& data, int group, std::uint64_t li
         std::vector<std::uint8_t> screen(320 * 200);
         vga.CaptureVisible(screen.data());
         char name[64];
-        std::snprintf(name, sizeof(name), "/battle_%03d.ppm", group);
+        std::snprintf(name, sizeof(name), "/battle_%03d_%d_%d.ppm", group, party_spell, monster_spell);
         WritePpm((out_dir + name).c_str(), screen, vga.Dac());
     }
     return result;
@@ -1008,6 +1013,20 @@ int CommandSweepBattle(const fs::GameData& data, int first, int last, const std:
         std::fflush(stdout);
     }
     std::printf("BATTLE %d group(s), %d error(s)\n", last - first + 1, errors);
+    return errors == 0 ? 0 : 1;
+}
+
+// 마법마다 한 번은 첫 동료가, 한 번은 몬스터가 쓰게 한다 (두 효과 함수표 0x00071DF4, 0x00071C98 전부)
+int CommandSweepSpell(const fs::GameData& data, int group, const std::string& out_dir) {
+    int errors = 0;
+    for (int spell = 0; spell < 87; ++spell) {
+        const std::string a = SweepBattleOne(data, group, 30000, out_dir, spell, -1);
+        const std::string b = SweepBattleOne(data, group, 30000, out_dir, -1, spell);
+        errors += (a.rfind("ERROR", 0) == 0) + (b.rfind("ERROR", 0) == 0);
+        std::printf("SPELL %d: party %s, monster %s\n", spell, a.c_str(), b.c_str());
+        std::fflush(stdout);
+    }
+    std::printf("SPELL 87 spell(s), %d error(s)\n", errors);
     return errors == 0 ? 0 : 1;
 }
 
@@ -1172,6 +1191,9 @@ int main(int argc, char** argv) {
     }
     fs::GameData data({fs::DataSource::kDirectory, root});
     const std::string cmd = argv[1];
+    if (cmd == "sweep-spell" && argc >= 4) {
+        return CommandSweepSpell(data, std::atoi(argv[3]), argc >= 5 ? argv[4] : "");
+    }
     if (cmd == "sweep-battle" && argc >= 5) {
         return CommandSweepBattle(data, std::atoi(argv[3]), std::atoi(argv[4]), argc >= 6 ? argv[5] : "");
     }
