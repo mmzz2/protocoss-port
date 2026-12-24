@@ -12,6 +12,7 @@
 #include <string>
 #include <thread>
 
+#include "app/gamepad_input.h"
 #include "app/settings.h"
 #include "app/touch_overlay.h"
 #include "core/audio/mixer.h"
@@ -58,6 +59,7 @@ struct App {
     std::array<std::uint8_t, 768> front_dac{};
 
     std::unique_ptr<protocoss::app::TouchOverlay> touch;
+    std::unique_ptr<protocoss::app::GamepadInput> gamepad;
     protocoss::app::Settings settings;
 
     Uint64 last_counter = 0;
@@ -118,8 +120,8 @@ void Render(App& app) {
     SDL_SetRenderDrawColor(app.renderer, 0, 0, 0, 255);
     SDL_RenderClear(app.renderer);
     SDL_RenderTexture(app.renderer, app.screen, nullptr, nullptr);
-    if (app.touch) {
-        // 터치 조작은 창 좌표로 (양옆 여백까지) 그린다
+    if (app.touch && !(app.gamepad && app.gamepad->InUse())) {
+        // 터치 조작은 창 좌표로 (양옆 여백까지) 그린다. 게임패드로 조작하는 동안은 감춘다.
         SDL_SetRenderLogicalPresentation(app.renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
         app.touch->Render(app.renderer);
         SDL_SetRenderLogicalPresentation(app.renderer, kLogicalWidth, kLogicalHeight, SDL_LOGICAL_PRESENTATION_LETTERBOX);
@@ -139,6 +141,9 @@ void SetPaused(App& app, bool paused) {
     if (app.touch) {
         app.touch->ReleaseAll();
     }
+    if (app.gamepad) {
+        app.gamepad->ReleaseAll();
+    }
     ResetClock(app);
 }
 
@@ -149,7 +154,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");  // 뒤로 가기는 앱을 닫지 않고 Esc 로 보낸다
 
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD)) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return SDL_APP_FAILURE;
     }
@@ -211,6 +216,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
 #if defined(SDL_PLATFORM_ANDROID)
     app->touch->SetActive(true);  // 휴대 기기는 처음부터 보인다. 데스크톱은 손가락이 닿으면 보인다.
 #endif
+    app->gamepad = std::make_unique<protocoss::app::GamepadInput>(app->keyboard);
 
     app->mixer.Open();
     if (app->data->Valid()) {
@@ -240,11 +246,30 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
             if (app.touch) {
                 app.touch->ReleaseAll();
             }
+            if (app.gamepad) {
+                app.gamepad->ReleaseAll();
+            }
+            break;
+        case SDL_EVENT_GAMEPAD_ADDED:
+        case SDL_EVENT_GAMEPAD_REMOVED:
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+            if (app.gamepad) {
+                const bool was = app.gamepad->InUse();
+                app.gamepad->HandleEvent(*event);
+                if (!was && app.gamepad->InUse() && app.touch) {
+                    app.touch->ReleaseAll();  // 터치 조작을 감추므로 눌린 손가락도 뗀다
+                }
+            }
             break;
         case SDL_EVENT_FINGER_DOWN:
         case SDL_EVENT_FINGER_MOTION:
         case SDL_EVENT_FINGER_UP:
         case SDL_EVENT_FINGER_CANCELED:
+            if (app.gamepad && event->type == SDL_EVENT_FINGER_DOWN) {
+                app.gamepad->StopUsing();  // 화면을 만지면 터치 조작을 다시 보인다
+            }
             if (app.touch && app.touch->HandleEvent(app.renderer, *event)) {
                 app.settings.touch_mode = static_cast<int>(app.touch->Mode());
                 app.settings.Save(app.save_dir);
@@ -291,6 +316,9 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
     app.retrace_accumulator -= static_cast<double>(retraces);
     app.clock.Advance(retraces);
 
+    if (app.gamepad) {
+        app.gamepad->Update();
+    }
     Render(app);
     return SDL_APP_CONTINUE;
 }
@@ -305,6 +333,7 @@ void SDL_AppQuit(void* appstate, SDL_AppResult /*result*/) {
         app->game_thread.join();
     }
     app->mixer.Close();
+    app->gamepad.reset();
     SDL_DestroyTexture(app->screen);
     SDL_DestroyRenderer(app->renderer);
     SDL_DestroyWindow(app->window);

@@ -341,7 +341,7 @@ def main():
         sys.exit(f"원본 게임 폴더가 없습니다: {args.game}")
     reference = args.reference or find(args.game, "DosBox/protocos_000.png")
     ok = True
-    for cmd in (["selftest"], ["title-input", str(args.game)]):
+    for cmd in (["selftest"], ["gamepad"], ["title-input", str(args.game)]):
         r = subprocess.run([str(args.exe), *cmd], capture_output=True, text=True)
         print(r.stdout.strip())
         ok = ok and r.returncode == 0
