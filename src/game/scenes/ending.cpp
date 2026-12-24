@@ -11,6 +11,7 @@
 #include "core/formats/amos_movie.h"
 #include "core/formats/original_exe.h"
 #include "core/formats/vis.h"
+#include "core/input/keyboard.h"
 #include "core/video/vga.h"
 #include "game/engine.h"
 
@@ -29,12 +30,28 @@ constexpr int kCreditsX = 400;
 constexpr int kCreditsStart = 480;   // 0x000206C0
 constexpr int kCreditsEnd = -0x578;  // 이보다 올라가면 끝
 
+// 건너뛰기: 원본에는 없다. Esc 를 누르면 엔딩을 끝낸다.
+struct Skip {};
+
 class Ending {
 public:
     explicit Ending(Engine& e) : e_(e), vga_(e.Vga()) {}
 
     void Run() {
         vga_.SetHiRes(true);
+        e_.ClearKeys();
+        try {
+            Play();
+        } catch (const Skip&) {
+            SDL_Log("ending: skipped");
+        }
+        e_.StopMusic();
+        e_.ClearKeys();
+        vga_.SetHiRes(false);
+    }
+
+private:
+    void Play() {
         LoadCredits();
         Movie();
         e_.PlayMusic("S0030.MFA");  // 0x000203F0: 이번에는 되풀이한다
@@ -55,15 +72,17 @@ public:
                 }
             }
         }
-        e_.StopMusic();
-        vga_.SetHiRes(false);
     }
 
-private:
     std::uint8_t* Screen() { return vga_.HiResPixels(); }
 
     // 원본은 SVGA 은행을 바꿔 가며 화면에 옮긴다 (0x000121C3). 포트는 귀선을 기다려 그대로 보인다.
-    void Show() { e_.Clock().WaitRetrace(); }
+    void Show() {
+        e_.Clock().WaitRetrace();
+        if (e_.Keyboard().Take(input::scan::kEsc)) {
+            throw Skip{};
+        }
+    }
 
     void SetPalette(const std::uint8_t* pal) {
         for (int c = 0; c < 256; ++c) {
@@ -73,8 +92,9 @@ private:
 
     // 0x00013ABC: BIOS 틱이 n - 1 만큼 지나기를 기다린다
     void WaitTicks(int n) {
-        if (n > 1) {
-            e_.Delay(n - 1);
+        const std::uint32_t start = e_.Clock().BiosTicks();
+        while (n > 1 && e_.Clock().BiosTicks() - start < static_cast<std::uint32_t>(n - 1)) {
+            Show();
         }
     }
 

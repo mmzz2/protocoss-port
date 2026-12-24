@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
+#include <vector>
 
 #include "core/formats/bytes.h"
 
@@ -96,11 +98,18 @@ std::optional<Vis> Vis::Parse(std::vector<std::uint8_t> file) {
     if (offsets_at + 4 * static_cast<std::size_t>(v.block_count_) > file.size()) {
         return std::nullopt;
     }
+    // 블록이 파일 안에서 재생 순서대로 놓여 있지 않을 수 있다 (#0.VIS). 원본은 프레임 번호로 블록을
+    // 찾으므로 (0x0002C400), 블록 정보의 첫 프레임 번호 순으로 늘어놓는다.
+    std::vector<std::pair<std::uint16_t, std::uint32_t>> blocks;
     for (int b = 0; b < v.block_count_; ++b) {
         const std::uint32_t o = ReadU32(file, offsets_at + 4 * b);
         if (o + 6 > file.size()) {
             return std::nullopt;
         }
+        blocks.emplace_back(ReadU16(file, kHeaderBytes + 6 * static_cast<std::size_t>(b)), o);
+    }
+    std::stable_sort(blocks.begin(), blocks.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (const auto& [first, o] : blocks) {
         v.block_offsets_.push_back(o);
     }
     v.file_ = std::move(file);

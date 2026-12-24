@@ -663,6 +663,19 @@ int CommandMenu(const fs::GameData& data, int slot, const std::string& out_dir, 
             {"up", input::scan::kUp},       {"down", input::scan::kDown}, {"left", input::scan::kLeft},
             {"right", input::scan::kRight}, {"enter", input::scan::kEnter}, {"esc", input::scan::kEsc},
             {"space", input::scan::kSpace}, {"a", 0x1E}};
+        // "+down" / "-down": 누르기와 떼기만 (누른 채로 화면을 찍을 때)
+        if (t.size() > 1 && (t[0] == '+' || t[0] == '-')) {
+            for (const auto& k : kKeys) {
+                if (t.compare(1, std::string::npos, k.first) == 0) {
+                    if (t[0] == '+') {
+                        keyboard.Press(k.second);
+                    } else {
+                        keyboard.Release(k.second);
+                    }
+                }
+            }
+            return;
+        }
         for (const auto& k : kKeys) {
             const std::size_t n = std::strlen(k.first);
             if (t.compare(0, n, k.first) == 0 && (t.size() == n || std::isdigit(static_cast<unsigned char>(t[n])))) {
