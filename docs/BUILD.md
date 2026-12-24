@@ -59,7 +59,7 @@ git에 들어가지 않는 폴더는 `private/`와 `work/` 두 개뿐이다(`.gi
 | Android SDK | compileSdk 36, NDK 29.0.14206865, CMake 4.1.2 | `ANDROID_HOME` 또는 `platform/android/local.properties`의 `sdk.dir` |
 | Python | 3.10 이상 | `tools/` 스크립트 |
 
-SDL3(3.4.22)은 빌드할 때 자동으로 받는다. 데스크톱은 CMake FetchContent가 빌드 폴더에, Android는 Gradle이 `platform/android/.sdl/`에 받고 SHA-256을 확인한다.
+SDL3(3.4.22)은 빌드할 때 자동으로 받는다. 데스크톱은 CMake FetchContent가 빌드 폴더에, Android는 Gradle이 `platform/android/.sdl/`에 받고 SHA-256을 확인한다. OPL2 에뮬레이터 ymfm은 고정한 커밋을 CMake FetchContent가 받는다(SHA-256 확인, 이미 받아 둔 소스가 있으면 `-DPROTOCOSS_YMFM_SOURCE_DIR=<경로>`). 라이선스는 [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ### 3.2 데스크톱 (개발용)
 

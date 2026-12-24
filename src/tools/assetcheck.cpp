@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cstdlib>
 #include <cstring>
 #include <cstdio>
 #include <string>
@@ -35,6 +36,7 @@
 #include "core/system/retrace_clock.h"
 #include "core/video/vga.h"
 #include "core/formats/map.h"
+#include "core/formats/mfa.h"
 #include "core/formats/original_exe.h"
 #include "game/battle.h"
 #include "game/engine.h"
@@ -101,6 +103,55 @@ void CheckBank(const fs::GameData& data, const char* path, const char* kind, boo
             std::printf("IMG %s %zu FAIL\n", path, i);
         }
     }
+}
+
+// MFA 를 OPL2 로 seconds 초 동안 연주해 16비트 모노 WAV 로 쓴다 (귀로 원본 녹음과 비교한다)
+int CommandMusic(const fs::GameData& data, const std::string& name, const std::string& out_path, int seconds) {
+    auto file = data.Read("S&W/" + name);
+    auto song = file ? formats::Mfa::Parse(*file) : std::nullopt;
+    if (!song) {
+        std::printf("MUSIC FAIL %s\n", name.c_str());
+        return 1;
+    }
+    std::printf("MUSIC %s: %zu instruments, %zu event bytes, %u ticks per beat\n", name.c_str(), song->instruments.size(),
+                song->events.size(), song->ticks_per_beat);
+    audio::Mixer mixer;  // 장치는 열지 않는다
+    mixer.Music().SetVolume(0x7F);
+    mixer.Music().Play(std::move(*song));
+    const int rate = audio::Mixer::SampleRate();
+    std::vector<std::int16_t> pcm(static_cast<std::size_t>(rate) * static_cast<std::size_t>(seconds));
+    mixer.Mix(pcm.data(), static_cast<int>(pcm.size()));
+    int peak = 0;
+    for (const std::int16_t s : pcm) {
+        peak = std::max(peak, std::abs(static_cast<int>(s)));
+    }
+    std::vector<std::uint8_t> wav(44 + pcm.size() * 2);
+    const auto put32 = [&](std::size_t at, std::uint32_t v) {
+        for (int k = 0; k < 4; ++k) wav[at + static_cast<std::size_t>(k)] = static_cast<std::uint8_t>(v >> (8 * k));
+    };
+    const auto put16 = [&](std::size_t at, std::uint16_t v) {
+        wav[at] = static_cast<std::uint8_t>(v);
+        wav[at + 1] = static_cast<std::uint8_t>(v >> 8);
+    };
+    std::memcpy(wav.data(), "RIFF", 4);
+    put32(4, static_cast<std::uint32_t>(wav.size() - 8));
+    std::memcpy(wav.data() + 8, "WAVEfmt ", 8);
+    put32(16, 16);
+    put16(20, 1);
+    put16(22, 1);
+    put32(24, static_cast<std::uint32_t>(rate));
+    put32(28, static_cast<std::uint32_t>(rate * 2));
+    put16(32, 2);
+    put16(34, 16);
+    std::memcpy(wav.data() + 36, "data", 4);
+    put32(40, static_cast<std::uint32_t>(pcm.size() * 2));
+    std::memcpy(wav.data() + 44, pcm.data(), pcm.size() * 2);
+    if (!SDL_SaveFile(out_path.c_str(), wav.data(), wav.size())) {
+        std::printf("MUSIC FAIL write\n");
+        return 1;
+    }
+    std::printf("MUSIC wrote %d s, peak %d\n", seconds, peak);
+    return 0;
 }
 
 int CommandCrc(const fs::GameData& data) {
@@ -779,6 +830,9 @@ int main(int argc, char** argv) {
         std::string save_dir = argv[5];
         if (!save_dir.empty() && save_dir.back() != '/') save_dir += '/';
         return CommandMenu(data, std::atoi(argv[3]), argv[4], save_dir, argv[6]);
+    }
+    if (cmd == "music" && argc >= 5) {
+        return CommandMusic(data, argv[3], argv[4], argc >= 6 ? std::atoi(argv[5]) : 30);
     }
     if (cmd == "maps") {
         return CommandMaps(data);

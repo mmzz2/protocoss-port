@@ -17,5 +17,6 @@ if(NOT PROTOCOSS_EDITION MATCHES "^(dev|pub|personal)$")
 endif()
 
 include(cmake/SDL3.cmake)
+include(cmake/ymfm.cmake)
 
 add_subdirectory(src)

@@ -1,9 +1,11 @@
 # 플랫폼 독립 엔진 코어와 원본 동작 재현 (게임 스레드)
 add_library(protocoss_core STATIC
     core/audio/mixer.cpp
+    core/audio/opl_music.cpp
     core/formats/font.cpp
     core/formats/image_bank.cpp
     core/formats/map.cpp
+    core/formats/mfa.cpp
     core/formats/original_exe.cpp
     core/formats/vis.cpp
     core/fs/data_locator.cpp
@@ -40,7 +42,7 @@ add_library(protocoss_core STATIC
     game/script_vm.cpp
 )
 target_include_directories(protocoss_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(protocoss_core PUBLIC SDL3::SDL3)
+target_link_libraries(protocoss_core PUBLIC SDL3::SDL3 PRIVATE ymfm)
 target_compile_definitions(protocoss_core PUBLIC
     PROTOCOSS_VERSION="${PROJECT_VERSION}"
     PROTOCOSS_EDITION="${PROTOCOSS_EDITION}"

@@ -199,7 +199,7 @@ void Field::AutoAnimation(int index, bool fade, int music) {
         e_.faded_in = false;
     }
     if (music_changed) {
-        SDL_Log("field: music S%04d.MFA (FM music is not implemented yet)", music);
+        e_.PlayMusic(music);
     }
 
     char path[32];

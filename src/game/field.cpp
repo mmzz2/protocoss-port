@@ -385,7 +385,7 @@ void Field::Enter(const FieldEntry& entry) {
     PlacePlayer(entry);
     DrawScreen(entry.scroll_x, entry.scroll_y);
     if (music_changed) {
-        SDL_Log("field: music S%04d.MFA (FM music is not implemented yet)", entry.music);
+        e_.PlayMusic(entry.music);  // 0x0001EF44 / 0x0001F291
     }
     ShowFrames(64);
     if (state_) {
@@ -397,7 +397,7 @@ void Field::Enter(const FieldEntry& entry) {
 
 void Field::BeforeBattle() {
     active_ = false;  // 0x0007FD4C
-    SDL_Log("field: music stops for battle (FM music is not implemented yet)");
+    // 음악은 전투가 곡을 바꿀 때 멈춘다 (0x000612CA)
 }
 
 void Field::AfterBattle(int flag) {
@@ -415,7 +415,7 @@ void Field::AfterBattle(int flag) {
         LoadPeopleSprites();          // 0x000235E4
         PlacePlayer(entry);           // 0x00023224
         DrawScreen(entry.scroll_x, entry.scroll_y);  // 0x0001E014
-        SDL_Log("field: music S%04d.MFA (FM music is not implemented yet)", music_);
+        e_.PlayMusic(music_);
         for (int i = 0; i < 0x20; ++i) {
             UpdatePeople();
             DrawSprites();
@@ -449,7 +449,7 @@ void Field::MoveTo(const FieldEntry& entry) {
     PlacePlayer(entry);
     DrawScreen(entry.scroll_x, entry.scroll_y);
     if (music_changed) {
-        SDL_Log("field: music S%04d.MFA (FM music is not implemented yet)", entry.music);
+        e_.PlayMusic(entry.music);  // 0x0001EF44 / 0x0001F291
     }
     ShowFrames(65);
     active_ = true;

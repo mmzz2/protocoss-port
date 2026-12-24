@@ -310,6 +310,26 @@ def check_battle(exe, game):
     return ok
 
 
+def check_music(exe, game):
+    """S&W/*.MFA 를 모두 OPL2 로 3초씩 연주해 읽기와 소리를 확인한다. WAV 는 work/verify/music/ 에 남긴다."""
+    songs = sorted(p.name for p in (game / "S&W").glob("*.MFA")) if (game / "S&W").is_dir() else []
+    if not songs:
+        print("music: no S&W/*.MFA, skipped")
+        return True
+    out_dir = REPO / "work" / "verify" / "music"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    silent = []
+    for name in songs:
+        r = subprocess.run([str(exe), "music", str(game), name, str(out_dir / (name[:-4] + ".wav")), "3"],
+                           capture_output=True, text=True)
+        peak = int(r.stdout.rsplit("peak", 1)[-1]) if r.returncode == 0 and "peak" in r.stdout else 0
+        if peak == 0:
+            silent.append(name)
+    ok = not silent
+    print(f"music: {len(songs)} songs" + (", all play" if ok else f", silent or broken: {' '.join(silent)}"))
+    return ok
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--exe", type=Path,
@@ -334,6 +354,7 @@ def main():
     ok = check_saves(args.exe, args.game) and ok
     ok = check_menu_save(args.exe, args.game) and ok
     ok = check_shop(args.exe, args.game) and ok
+    ok = check_music(args.exe, args.game) and ok
     ok = check_battle(args.exe, args.game) and ok
     print("OK" if ok else "FAILED")
     sys.exit(0 if ok else 1)
