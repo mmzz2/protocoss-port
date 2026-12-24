@@ -37,6 +37,7 @@ add_library(protocoss_core STATIC
     game/menu_key.cpp
     game/menu_party.cpp
     game/save_store.cpp
+    game/scenes/prologue.cpp
     game/scenes/title.cpp
     game/screen_warp.cpp
     game/script_vm.cpp

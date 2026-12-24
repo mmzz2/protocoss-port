@@ -10,6 +10,7 @@
 #include "game/game_state.h"
 #include "game/menu.h"
 #include "game/save_store.h"
+#include "game/scenes/prologue.h"
 #include "game/scenes/title.h"
 #include "game/script_vm.h"
 
@@ -89,9 +90,8 @@ void NewGame(Engine& engine, const SaveStore& store) {
         engine.SetDacFraction(step, 64);
         engine.Delay(1);
     }
-    // 원본은 여기서 PROLOGUE.EXE 를 실행한다 (8단계에서 옮긴다). 프롤로그가 화면을 덮어쓰므로
-    // 포트는 대신 VRAM 을 비워, 이어지는 페이드에서 타이틀이 다시 비치지 않게 한다.
-    SDL_Log("new game: prologue is not implemented yet, skipped");
+    // 원본은 여기서 PROLOGUE.EXE 를 실행한다 (0x000104DF). 끝나면 VRAM 을 비워 다음 페이드에 남지 않게 한다.
+    RunPrologue(engine);
     engine.Vga().ClearVram();
     engine.faded_in = true;  // 원본도 여기서 0x00071660 을 1 로 둔다
 
