@@ -131,6 +131,10 @@ def disassemble(data):
                 target = args[-1]
                 labels.setdefault(target, f"L_{target:04x}")
                 work.append((target, origin))
+            if op == 0xF9:
+                # 조건이 참이면 다음 3바이트(대개 goto)를 건너뛴다. 그 뒤도 도달할 수 있는 코드다.
+                labels.setdefault(q + 3, f"L_{q + 3:04x}")
+                work.append((q + 3, origin))
             if op in (0xF1, 0xFA, 0x01):
                 break
             p = q

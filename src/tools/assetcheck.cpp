@@ -4,6 +4,15 @@
 //       그림, VIS 프레임, 한글 글리프를 디코딩해 CRC32 를 한 줄씩 낸다. Python 디코더와 대조한다.
 //   protocoss-assetcheck selftest
 //       데이터 없이 도는 검사 (메뉴 키 반복, 지연 시간)
+//   protocoss-assetcheck sweep <원본 폴더> <목록 파일> [출력 폴더]
+//       목록의 줄마다 "지역 사건 인자 맵" 을 새 게임 상태(START.DAT)에서 하나씩 실행한다. 스페이스를
+//       주기적으로 누르고, 귀선 수 상한을 넘으면 멈춘다(출력 폴더가 있으면 그때 화면을 남긴다).
+//       엔진 오류(멈춤·잘못된 데이터)를 찾는 용도다.
+//   protocoss-assetcheck sweep-battle <원본 폴더> <첫 무리> <끝 무리> [출력 폴더]
+//       SAVE0 의 동료(체력을 크게 올린다)로 몬스터 무리마다 한 번씩 싸운다. 위 키(공격)와 엔터를 번갈아
+//       누른다. 몬스터 행동·마법·연출에서 엔진 오류가 나는지 본다.
+//   protocoss-assetcheck sweep-spell <원본 폴더> <무리> [출력 폴더]
+//       마법 87개를 하나씩 첫 동료가 한 번, 몬스터가 한 번 쓰게 하고 그 무리와 싸운다.
 //   protocoss-assetcheck gamepad
 //       SDL 가상 게임패드로 앱의 게임패드 키 배치를 확인한다 (데이터 필요 없음)
 //   protocoss-assetcheck title-input <원본 폴더>
@@ -811,6 +820,253 @@ int CommandMenu(const fs::GameData& data, int slot, const std::string& out_dir, 
     return 0;
 }
 
+// 사건 하나를 새 게임 상태에서 돌린다. 결과: OK, LIMIT(상한), TITLE, GAMEOVER, HALT, ERROR.
+// HALT 는 원본도 오류로 멈추는 경우다 (없는 동료를 내보내는 등). 새 게임 상태에서 아무 사건이나 돌리므로 생긴다.
+std::string SweepOne(const fs::GameData& data, int area, int event, int param, int map, std::uint64_t limit,
+                     const std::string& out_dir) {
+    video::Vga vga;
+    input::Keyboard keyboard;
+    audio::Mixer mixer;
+    system::RetraceClock clock;
+    clock.SetAutoAdvance(true);
+    bool started = false;
+    std::uint64_t release_at = 0;
+    clock.SetPresenter([&] {
+        if (!started) return;
+        const auto r = clock.Retraces();
+        if (r > limit) throw StopCapture{};
+        if (r % 12 == 0) {
+            keyboard.Press(input::scan::kSpace);
+            release_at = r + 3;
+        } else if (r == release_at) {
+            keyboard.Release(input::scan::kSpace);
+        }
+        if (r % 40 == 0) {
+            keyboard.ClearLastPressed();
+            keyboard.Press(input::scan::kDown);  // 지역 이름 표시 등 "아무 키" 대기
+        } else if (r % 40 == 3) {
+            keyboard.Release(input::scan::kDown);
+        }
+    });
+    game::Engine engine(data, vga, keyboard, mixer, clock);
+    engine.Init();
+    auto file = data.Read(".\\DATA\\START.DAT");
+    auto state = file ? game::GameState::Parse(std::move(*file)) : std::nullopt;
+    if (!state) return "ERROR no START.DAT";
+    game::Field field(engine);
+    game::ScriptVm vm(engine, field, *state);
+    field.SetScript(&vm);
+    field.SetState(&*state);
+    const game::SaveStore store("", &data);
+    game::Menu menu(engine, field, *state, store);
+    field.SetMenu([&] {
+        const int ev = menu.Run();
+        if (ev != -1) vm.Run(static_cast<std::uint16_t>(ev));
+    });
+    game::Battle battle(engine, field, *state);
+    const auto fight = [&](int group, int flag) {
+        field.BeforeBattle();
+        battle.Run(group, flag);
+        field.AfterBattle(flag);
+    };
+    field.SetBattle(fight);
+    vm.SetShops({[&](int number, int kind) { menu.Shop(number, kind); },
+                 [&](int number) { menu.MagicShop(number); },
+                 [&](int number) { return menu.Inn(number); },
+                 fight});
+    clock.SetTickHook([&field, &battle] {
+        field.OnTimerTick();
+        battle.Tick();
+    });
+    try {
+        vm.LoadArea(area);
+        game::FieldEntry entry;
+        entry.map = map;
+        entry.player_x = 160;
+        entry.player_y = 104;
+        entry.frame = 8;
+        entry.music = 0;
+        started = true;
+        field.Enter(entry);
+        state->Var(0) = static_cast<std::uint16_t>(event);
+        vm.Run(static_cast<std::uint16_t>(param));
+        // 사건이 끝난 뒤 필드도 잠깐 돌린다 (사건이 남긴 상태로 그리기)
+        for (int i = 0; i < 60; ++i) {
+            field.Frame();
+        }
+    } catch (const StopCapture&) {
+        if (!out_dir.empty()) {  // 어디서 멈췄는지 보도록 화면을 남긴다
+            std::vector<std::uint8_t> screen(320 * 200);
+            vga.CaptureVisible(screen.data());
+            char name[64];
+            std::snprintf(name, sizeof(name), "/sweep_%d_%d_%d.ppm", area, event, param);
+            WritePpm((out_dir + name).c_str(), screen, vga.Dac());
+        }
+        return "LIMIT";
+    } catch (const game::QuitToTitle&) {
+        return "TITLE";
+    } catch (const game::GameOver&) {
+        return "GAMEOVER";
+    } catch (const std::exception& e) {
+        const std::string what = e.what();
+        if (what.find("party member") != std::string::npos) {
+            return "HALT " + what;  // JoinParty / LeaveParty: 원본도 멈춘다
+        }
+        return "ERROR " + what;
+    }
+    return "OK";
+}
+
+// 무리 하나와 싸운다. 결과: WON, LOST, LIMIT, EMPTY, ERROR
+std::string SweepBattleOne(const fs::GameData& data, int group, std::uint64_t limit, const std::string& out_dir,
+                           int party_spell = -1, int monster_spell = -1) {
+    video::Vga vga;
+    input::Keyboard keyboard;
+    audio::Mixer mixer;
+    system::RetraceClock clock;
+    clock.SetAutoAdvance(true);
+    bool started = false;
+    clock.SetPresenter([&] {
+        if (!started) return;
+        const auto r = clock.Retraces();
+        if (r > limit) throw StopCapture{};
+        switch (r % 24) {
+            case 0: keyboard.Press(input::scan::kUp); break;      // 공격
+            case 3: keyboard.Release(input::scan::kUp); break;
+            case 12: keyboard.Press(input::scan::kEnter); break;  // 대상 고르기, 글 넘기기
+            case 15: keyboard.Release(input::scan::kEnter); break;
+            default: break;
+        }
+        if (r % 24 == 6) {
+            keyboard.Press(input::scan::kSpace);
+        } else if (r % 24 == 9) {
+            keyboard.Release(input::scan::kSpace);
+        }
+    });
+    game::Engine engine(data, vga, keyboard, mixer, clock);
+    engine.Init();
+    const game::SaveStore store("", &data);
+    auto file = store.Read(0);
+    auto state = file ? game::GameState::Parse(std::move(*file)) : std::nullopt;
+    if (!state) return "ERROR no SAVE0.DAT";
+    for (int m = 0; m < 11; ++m) {  // 동료 체력 9999 (0x0007EB10 + m x 0x99, +0x0F 체력, +0x11 최대)
+        const std::uint32_t base = 0x7EB10 + 0x99 * static_cast<std::uint32_t>(m);
+        if (state->Mem8(base + 0x0A) != 1) continue;
+        for (std::uint32_t off : {0x0Fu, 0x11u}) {
+            state->Mem8(base + off) = 9999 & 0xFF;
+            state->Mem8(base + off + 1) = 9999 >> 8;
+        }
+    }
+    game::Field field(engine);
+    game::ScriptVm vm(engine, field, *state);
+    field.SetScript(&vm);
+    field.SetState(&*state);
+    game::Battle battle(engine, field, *state);
+    if (party_spell >= 0) battle.ForcePartySpell(party_spell);
+    if (monster_spell >= 0) battle.ForceMonsterSpell(monster_spell);
+    clock.SetTickHook([&field, &battle] {
+        field.OnTimerTick();
+        battle.Tick();
+    });
+    std::string result = "WON";
+    try {
+        vm.LoadArea(static_cast<int>(state->Area()));
+        game::FieldEntry entry;
+        entry.map = static_cast<int>(state->MapIndex());
+        entry.scroll_x = static_cast<int>(state->ScrollX());
+        entry.scroll_y = static_cast<int>(state->ScrollY());
+        entry.player_x = static_cast<int>(state->PlayerX());
+        entry.player_y = static_cast<int>(state->PlayerY());
+        entry.frame = state->Mem8(0x7E1FC);
+        entry.music = state->Var(4);
+        started = true;
+        field.Enter(entry);
+        if (!game::MonsterGroupExists(engine, group)) {
+            return "EMPTY";  // 쓰지 않는 칸 (원본은 이 무리로 싸우면 DOS 로 나간다)
+        }
+        field.BeforeBattle();
+        battle.Run(group, 0);
+        field.AfterBattle(0);
+    } catch (const StopCapture&) {
+        result = "LIMIT";
+    } catch (const game::GameOver&) {
+        result = "LOST";
+    } catch (const std::exception& e) {
+        return std::string("ERROR ") + e.what();
+    }
+    if (result == "LIMIT" && !out_dir.empty()) {
+        std::vector<std::uint8_t> screen(320 * 200);
+        vga.CaptureVisible(screen.data());
+        char name[64];
+        std::snprintf(name, sizeof(name), "/battle_%03d_%d_%d.ppm", group, party_spell, monster_spell);
+        WritePpm((out_dir + name).c_str(), screen, vga.Dac());
+    }
+    return result;
+}
+
+int CommandSweepBattle(const fs::GameData& data, int first, int last, const std::string& out_dir) {
+    int errors = 0;
+    for (int g = first; g <= last; ++g) {
+        const std::string r = SweepBattleOne(data, g, 30000, out_dir);
+        errors += r.rfind("ERROR", 0) == 0 ? 1 : 0;
+        std::printf("BATTLE %d: %s\n", g, r.c_str());
+        std::fflush(stdout);
+    }
+    std::printf("BATTLE %d group(s), %d error(s)\n", last - first + 1, errors);
+    return errors == 0 ? 0 : 1;
+}
+
+// 마법마다 한 번은 첫 동료가, 한 번은 몬스터가 쓰게 한다 (두 효과 함수표 0x00071DF4, 0x00071C98 전부)
+int CommandSweepSpell(const fs::GameData& data, int group, const std::string& out_dir) {
+    int errors = 0;
+    for (int spell = 0; spell < 87; ++spell) {
+        const std::string a = SweepBattleOne(data, group, 30000, out_dir, spell, -1);
+        const std::string b = SweepBattleOne(data, group, 30000, out_dir, -1, spell);
+        errors += (a.rfind("ERROR", 0) == 0) + (b.rfind("ERROR", 0) == 0);
+        std::printf("SPELL %d: party %s, monster %s\n", spell, a.c_str(), b.c_str());
+        std::fflush(stdout);
+    }
+    std::printf("SPELL 87 spell(s), %d error(s)\n", errors);
+    return errors == 0 ? 0 : 1;
+}
+
+int CommandSweep(const fs::GameData& data, const std::string& list, const std::string& out_dir) {
+    std::size_t size = 0;
+    void* p = SDL_LoadFile(list.c_str(), &size);
+    if (!p) {
+        std::printf("SWEEP FAIL list\n");
+        return 1;
+    }
+    const std::string text(static_cast<const char*>(p), size);
+    SDL_free(p);
+    int errors = 0;
+    int runs = 0;
+    for (std::size_t at = 0; at < text.size();) {
+        std::size_t end = text.find('\n', at);
+        if (end == std::string::npos) end = text.size();
+        const std::string line = text.substr(at, end - at);
+        at = end + 1;
+        const char* c = line.c_str();
+        char* e = nullptr;
+        int v[4] = {};
+        bool ok = true;
+        for (int& x : v) {
+            x = static_cast<int>(std::strtol(c, &e, 10));
+            ok = ok && e != c;
+            c = e;
+        }
+        if (!ok) continue;
+        const int area = v[0], event = v[1], param = v[2], map = v[3];
+        const std::string r = SweepOne(data, area, event, param, map, 8000, out_dir);
+        ++runs;
+        errors += r.rfind("ERROR", 0) == 0 ? 1 : 0;
+        std::printf("SWEEP %d %d %d map %d: %s\n", area, event, param, map, r.c_str());
+        std::fflush(stdout);
+    }
+    std::printf("SWEEP %d run(s), %d error(s)\n", runs, errors);
+    return errors == 0 ? 0 : 1;
+}
+
 // SDL 가상 게임패드를 붙여 단추·스틱이 원본 키로 바뀌는지 본다.
 int CommandGamepad() {
     if (!SDL_Init(SDL_INIT_GAMEPAD)) {
@@ -935,6 +1191,15 @@ int main(int argc, char** argv) {
     }
     fs::GameData data({fs::DataSource::kDirectory, root});
     const std::string cmd = argv[1];
+    if (cmd == "sweep-spell" && argc >= 4) {
+        return CommandSweepSpell(data, std::atoi(argv[3]), argc >= 5 ? argv[4] : "");
+    }
+    if (cmd == "sweep-battle" && argc >= 5) {
+        return CommandSweepBattle(data, std::atoi(argv[3]), std::atoi(argv[4]), argc >= 6 ? argv[5] : "");
+    }
+    if (cmd == "sweep" && argc >= 4) {
+        return CommandSweep(data, argv[3], argc >= 5 ? argv[4] : "");
+    }
     if (cmd == "crc") {
         return CommandCrc(data);
     }

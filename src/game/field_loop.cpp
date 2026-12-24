@@ -5,6 +5,7 @@
 #include "core/video/vga.h"
 #include "game/engine.h"
 #include "game/field.h"
+#include "game/battle.h"
 #include "game/game_state.h"
 #include "game/screen_warp.h"
 
@@ -60,6 +61,12 @@ void Field::CheckEncounter() {
         return;
     }
     encounter_grid_[static_cast<std::size_t>(at)] = -1;
+    // 원본 데이터에 빈 무리를 가리키는 칸이 있다 (지역 4 맵 1 의 두 칸이 무리 226). 원본은 거기서 게임을
+    // 끝내고 DOS 로 나가지만 포트는 싸우지 않고 지나간다.
+    if (!MonsterGroupExists(e_, group)) {
+        SDL_Log("field: encounter cell points to empty monster group %d, skipped", group);
+        return;
+    }
     EncounterSpin();
     battle_(group, 0);
 }

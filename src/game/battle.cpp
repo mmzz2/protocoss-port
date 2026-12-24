@@ -74,6 +74,12 @@ bool Battle::Unimplemented(const char* what) {
 // ---------------------------------------------------------------------------
 // 진입
 
+bool MonsterGroupExists(Engine& e, int group) {
+    const auto file = e.ReadOrThrow(".\\DATA\\MON_GRP.LST");
+    const std::size_t at = static_cast<std::size_t>(group) * 0x20;
+    return group >= 0 && at + 0x20 <= file.size() && (file[at + 0x14] | (file[at + 0x15] << 8)) != 0;
+}
+
 // 0x00062A5A
 void Battle::Run(int group, int flag) {
     Init();
