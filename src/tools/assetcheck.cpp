@@ -16,6 +16,8 @@
 //   protocoss-assetcheck cheat-battle <원본 폴더> start|save0 <무리> [마법] [출력 폴더]
 //       치트 확인용: 새 게임(START.DAT) 또는 SAVE0 의 동료로, 체력을 올리지 않고 한 번 싸운다. 앞뒤의
 //       돈·경험치·체력·마력을 적는다.
+//   protocoss-assetcheck exe-strings <원본 폴더>
+//       엔진이 실행 파일에서 읽는 문구를 이 판에서 모두 찾는지 (판본마다 주소가 조금 다르다)
 //   protocoss-assetcheck settings-screen <원본 폴더> <출력.ppm> [아래로 옮길 줄 수]
 //       포트 설정 화면을 소프트웨어 렌더러로 그린다 (글자와 배치 확인)
 //   protocoss-assetcheck gamepad
@@ -1071,6 +1073,19 @@ std::string SweepBattleOne(const fs::GameData& data, int group, std::uint64_t li
     return result;
 }
 
+// 실행 파일의 문구를 판본에 맞게 찾는지 (1996년 판과 2023년 수정판)
+int CommandExeStrings(const fs::GameData& data) {
+    video::Vga vga;
+    input::Keyboard keyboard;
+    audio::Mixer mixer;
+    system::RetraceClock clock;
+    game::Engine engine(data, vga, keyboard, mixer, clock);
+    std::string report;
+    const bool ok = engine.CheckOriginalStrings(report);
+    std::printf("%sEXE-STRINGS %s\n", report.c_str(), ok ? "OK" : "FAILED");
+    return ok ? 0 : 1;
+}
+
 // 포트 설정 화면을 소프트웨어 렌더러로 그려 PPM 으로 쓴다 (커서를 아래로 down 번 옮기고 그 줄을 켠다)
 int CommandSettingsScreen(const fs::GameData& data, const char* out_path, int down) {
     auto hangul = data.Read("HANGUL.FNT");
@@ -1316,6 +1331,9 @@ int main(int argc, char** argv) {
     const std::string cmd = argv[1];
     if (cmd == "sweep-spell" && argc >= 4) {
         return CommandSweepSpell(data, std::atoi(argv[3]), argc >= 5 ? argv[4] : "");
+    }
+    if (cmd == "exe-strings") {
+        return CommandExeStrings(data);
     }
     if (cmd == "settings-screen" && argc >= 4) {
         return CommandSettingsScreen(data, argv[3], argc >= 5 ? std::atoi(argv[4]) : 0);

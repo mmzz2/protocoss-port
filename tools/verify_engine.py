@@ -96,6 +96,15 @@ def compare_decoders(exe, game):
     return not mismatches
 
 
+def check_exe_strings(exe, game):
+    """엔진이 실행 파일에서 읽는 문구를 이 판(1996년 판, 2023년 수정판)에서 모두 찾는지 본다."""
+    r = subprocess.run([str(exe), "exe-strings", str(game)], capture_output=True, text=True)
+    moved = sum(1 for line in r.stdout.splitlines() if "->" in line and line.split()[0] != line.split()[2])
+    ok = r.returncode == 0
+    print(f"exe strings: {'all found' if ok else 'MISSING'} ({moved} at shifted addresses)")
+    return ok
+
+
 def compare_archive(exe, game):
     """C++ 아카이브 해제 결과가 Python 추출기(tools/fnt_extract.py)와 같은지 본다."""
     import fnt_extract
@@ -347,6 +356,7 @@ def main():
         ok = ok and r.returncode == 0
     ok = compare_decoders(args.exe, args.game) and ok
     ok = compare_archive(args.exe, args.game) and ok
+    ok = check_exe_strings(args.exe, args.game) and ok
     ok = compare_maps(args.exe, args.game) and ok
     ok = compare_newgame(args.exe, args.game) and ok
     ok = check_walk(args.exe, args.game) and ok

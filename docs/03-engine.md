@@ -86,7 +86,7 @@
 - **대화창**(`field_dialogue.cpp`): 대사 문법과 상자·초상화 연출을 원본대로 옮겼다([formats/script.md](formats/script.md#대사-표시-문법)).
 - **자동 연출**(`field_autoanim.cpp`): [formats/autoani.md](formats/autoani.md).
 - **세이브 칸**: `GameState::Mem8`/`Mem32`가 원본 전역 변수 주소(돈 `0x0007EA34`, 동료 `0x0007EB10` + n × 0x99 등)를 세이브 파일 위치로 바꿔 준다. 원본 함수를 주소 그대로 옮길 수 있다.
-- **원본 실행 파일의 문구**: 아이템 획득 메시지 같은 짧은 UI 문구는 실행 파일 안에 있다. 저장소에 옮겨 적지 않고, 실행할 때 사용자의 `PROTOCOS.FNT`를 풀어(`formats::ExtractArchiveEntry`) LE 이미지에서 원본 주소로 읽는다(`Engine::OriginalString`).
+- **원본 실행 파일의 문구**: 아이템 획득 메시지 같은 짧은 UI 문구는 실행 파일 안에 있다. 저장소에 옮겨 적지 않고, 실행할 때 사용자의 `PROTOCOS.FNT`를 풀어(`formats::ExtractArchiveEntry`) LE 이미지에서 원본 주소로 읽는다(`Engine::OriginalString`). 2023년 수정판은 데이터 주소가 4~8바이트 밀려 있다. 그래서 엔진은 문구마다 1996년 판의 주소와 함께 길이와 CRC32만 갖고 있다가(문구 자체는 저장소에 두지 않는다), 주소에 맞는 문구가 없으면 앞뒤 64바이트 안에서 길이와 CRC32가 같은 것을 찾는다. `protocoss-assetcheck exe-strings <게임>`이 문구 14개를 모두 찾는지 확인하고, `verify_engine.py`도 이를 돌린다. 두 판 모두에서 메뉴·상점·전투 화면이 픽셀 단위로 같았다.
 
 ## 10. 메뉴와 세이브 (5단계)
 

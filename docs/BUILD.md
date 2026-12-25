@@ -45,7 +45,7 @@ git에 들어가지 않는 폴더는 `private/`와 `work/` 두 개뿐이다(`.gi
    python tools/fnt_extract.py private/protocoss/PROTOCOS.FNT work/extracted
    ```
 
-   지원 판본이면 `work/extracted/PROTOCOS.EXE`의 MD5가 `cc0e7aba8c2056d40a0aecd144cb2239`다.
+   지원 판본이면 `work/extracted/PROTOCOS.EXE`의 MD5가 `cc0e7aba8c2056d40a0aecd144cb2239`(1996년 판)이거나 `d8f12072bc6fc32e6744768a529e356a`(2023년 수정판)다. 분석 문서의 원본 주소는 1996년 판 기준이다.
 
 ## 3. 빌드
 
@@ -89,7 +89,7 @@ cmake --build work/build/desktop --config Debug
 | `pub` | `gradle.properties`의 `protocoss.applicationId` | 넣지 않는다. 첫 화면(`ImportActivity`)에서 사용자가 원본 폴더나 ZIP을 고르면 앱 전용 저장소의 `game/`으로 복사하고, `data/manifest.json`(파일 이름·크기·해시만)과 대조한다 |
 | `personal` | 위 값 + `.personal` | `private/protocoss/`에서 실행에 필요한 파일만 골라 에셋 `game/`으로 넣는다(`DATA`, `GRP`, `MAP`, `S&W`, 글꼴 두 개, `PROTOCOS.FNT`, `ENDING.EXE`). `ORIData/`의 원본 `.LST`가 있으면 그것을 쓰고, 세이브와 `.bak`은 뺀다 |
 
-공개판을 빌드하면 `checkPubApk`가 APK를 열어, 에셋에 `game/`이나 원본 데이터의 확장자(`.VIS`, `.FNT`, `.MFA` 등)가 있으면 실패시킨다. 원본 판본이 바뀌면 `python tools/make_data_manifest.py`로 `data/manifest.json`을 다시 만든다.
+공개판을 빌드하면 `checkPubApk`가 APK를 열어, 에셋에 `game/`이나 원본 데이터의 확장자(`.VIS`, `.FNT`, `.MFA` 등)가 있으면 실패시킨다. 원본 판본이 바뀌면 `python tools/make_data_manifest.py`로 `data/manifest.json`을 다시 만든다. 다른 판의 폴더를 `--also`로 더 주면, 기준 판과 다른 파일에 그 판의 크기·해시를 `alternates`로 더한다(지금은 2023년 수정판의 `PROTOCOS.FNT`). 가져오기 화면은 기준 판이나 `alternates` 가운데 하나와 같으면 받아들인다.
 
 **릴리스 서명**: `private/android/`에 키와 설정 파일을 두면 해당 판의 release 빌드가 서명된다. 없으면 서명되지 않은 APK가 나온다. 키는 판마다 따로 만든다(JDK의 `keytool`). 키와 비밀번호는 저장소에 넣지 않는다.
 

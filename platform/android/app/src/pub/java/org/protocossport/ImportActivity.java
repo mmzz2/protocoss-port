@@ -329,13 +329,26 @@ public class ImportActivity extends Activity {
                 File file = present.get(path);
                 if (file == null) {
                     missing.add(path);
-                } else if (file.length() != f.getLong("size") || !sha256(file).equals(f.getString("sha256"))) {
+                } else if (!knownEdition(file, f)) {
                     mismatched.add(path);
                 }
             }
         } catch (Exception e) {
             mismatched.add("manifest: " + e.getMessage());
         }
+    }
+
+    // 기준 판의 크기·해시, 또는 다른 판("alternates", 예: 2023년 수정판의 PROTOCOS.FNT)과 같은가
+    private static boolean knownEdition(File file, JSONObject f) throws Exception {
+        String hash = null;
+        JSONArray alternates = f.optJSONArray("alternates");
+        for (int k = -1; alternates != null ? k < alternates.length() : k < 0; ++k) {
+            JSONObject e = k < 0 ? f : alternates.getJSONObject(k);
+            if (file.length() != e.getLong("size")) continue;
+            if (hash == null) hash = sha256(file);
+            if (hash.equals(e.getString("sha256"))) return true;
+        }
+        return false;
     }
 
     private static void index(File dir, String prefix, Map<String, File> out) {
