@@ -328,7 +328,46 @@ void Engine::DrawPortraitShaded(int x, int y, int index, std::uint32_t page) {
     }
 }
 
-std::string Engine::OriginalString(std::uint32_t addr) {
+namespace {
+
+// 엔진이 실행 파일에서 읽는 문구: 1996년 판의 주소, 길이, CRC32. 문구 자체는 저장소에 두지 않는다.
+// 2023년 수정판(암호 화면을 뺀 판)은 실행 파일을 다시 빌드해 데이터가 몇 바이트씩 밀려 있다.
+// 주소에 맞는 문구가 없으면 그 주변에서 길이와 CRC32 가 같은 문구를 찾는다.
+struct OriginalText {
+    std::uint32_t addr, length, crc;
+};
+constexpr OriginalText kOriginalTexts[] = {
+    {0x702A0, 21, 0xBC24EFCDu},  // 아이템 획득 (field_events.cpp)
+    {0x702B8, 20, 0x5937834Du},  // 돈 획득
+    {0x702D0, 15, 0xC2B7E15Du},  // 빈 상자
+    {0x704AC, 19, 0xC23F7B52u},  // menu_party.cpp
+    {0x70520, 23, 0xB94E52A3u},  // menu_party.cpp
+    {0x70544, 21, 0x93F00E6Au},  // menu_items.cpp
+    {0x7058C, 8, 0xCE77A2EDu},   // 상태 이상 2~5 (menu_party.cpp)
+    {0x70598, 9, 0x4796D9F4u},
+    {0x705A4, 9, 0x70A15202u},
+    {0x705B0, 8, 0x317F32F7u},
+    {0x709D8, 17, 0x4F584EC1u},  // 여관 질문 (menu_shop.cpp)
+    {0x709EC, 17, 0xBF629084u},
+    {0x712F1, 18, 0x9A2C72B4u},  // 전투 결과 (battle.cpp)
+    {0x7130B, 16, 0xB1C83FE5u},
+};
+constexpr int kOriginalTextSearch = 0x40;  // 앞뒤로 찾는 바이트 수
+
+std::uint32_t Crc32(const std::string& s) {
+    std::uint32_t crc = 0xFFFFFFFFu;
+    for (const char ch : s) {
+        crc ^= static_cast<std::uint8_t>(ch);
+        for (int k = 0; k < 8; ++k) {
+            crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+        }
+    }
+    return ~crc;
+}
+
+}  // namespace
+
+const formats::LeImage& Engine::OriginalExe() {
     if (!original_exe_) {
         auto exe = formats::ExtractArchiveEntry(ReadOrThrow("PROTOCOS.FNT"), "PROTOCOS.EXE");
         auto image = exe ? formats::LeImage::Parse(std::move(*exe)) : std::nullopt;
@@ -337,7 +376,56 @@ std::string Engine::OriginalString(std::uint32_t addr) {
         }
         original_exe_ = std::move(image);
     }
-    return original_exe_->String(addr);
+    return *original_exe_;
+}
+
+std::uint32_t Engine::LocateOriginalString(std::uint32_t addr) {
+    if (auto it = original_at_.find(addr); it != original_at_.end()) {
+        return it->second;
+    }
+    std::uint32_t found = addr;
+    for (const OriginalText& t : kOriginalTexts) {
+        if (t.addr != addr) {
+            continue;
+        }
+        const auto matches = [&](std::uint32_t at) {
+            const std::string s = OriginalExe().String(at);
+            return s.size() == t.length && Crc32(s) == t.crc;
+        };
+        found = 0;
+        for (int d = 0; d <= kOriginalTextSearch && found == 0; ++d) {
+            if (matches(addr + static_cast<std::uint32_t>(d))) {
+                found = addr + static_cast<std::uint32_t>(d);
+            } else if (d != 0 && matches(addr - static_cast<std::uint32_t>(d))) {
+                found = addr - static_cast<std::uint32_t>(d);
+            }
+        }
+        if (found == 0) {
+            SDL_Log("exe: text at 0x%05X not found in this edition", addr);
+            found = addr;
+        } else if (found != addr) {
+            SDL_Log("exe: text 0x%05X found at 0x%05X", addr, found);
+        }
+        break;
+    }
+    original_at_[addr] = found;
+    return found;
+}
+
+std::string Engine::OriginalString(std::uint32_t addr) { return OriginalExe().String(LocateOriginalString(addr)); }
+
+bool Engine::CheckOriginalStrings(std::string& report) {
+    bool ok = true;
+    for (const OriginalText& t : kOriginalTexts) {
+        const std::uint32_t at = LocateOriginalString(t.addr);
+        const std::string s = OriginalExe().String(at);
+        const bool hit = s.size() == t.length && Crc32(s) == t.crc;
+        ok = ok && hit;
+        char line[96];
+        std::snprintf(line, sizeof(line), "0x%05X -> 0x%05X %s\n", t.addr, at, hit ? "ok" : "MISSING");
+        report += line;
+    }
+    return ok;
 }
 
 const std::uint8_t* Engine::ItemRecord(int index) const {

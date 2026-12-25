@@ -5,6 +5,7 @@
 #pragma once
 
 #include <array>
+#include <map>
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -102,6 +103,8 @@ public:
 
     // 원본 실행 파일(PROTOCOS.FNT 안)의 주소 addr 에 있는 문자열. 처음 부를 때 푼다.
     std::string OriginalString(std::uint32_t addr);
+    // 알려진 문구마다 실제로 찾은 주소를 적는다 (판본 확인용). 모두 찾았으면 true.
+    bool CheckOriginalStrings(std::string& report);
 
     // ITEM.LST / WEAPON.LST 레코드 (0x00071504, 0x00071508). 레코드 크기 58 / 84
     const std::uint8_t* ItemRecord(int index) const;
@@ -171,6 +174,9 @@ private:
     std::atomic<std::uint32_t> cheats_{0};
     std::optional<formats::ImageBank> common_;
     std::optional<formats::LeImage> original_exe_;
+    std::map<std::uint32_t, std::uint32_t> original_at_;  // 문구 주소 -> 이 판에서 찾은 주소
+    const formats::LeImage& OriginalExe();
+    std::uint32_t LocateOriginalString(std::uint32_t addr);
     std::vector<std::uint8_t> items_, weapons_, magic_;
     int music_output_volume_ = 127;
     std::array<audio::Pcm, 16> sfx_{};

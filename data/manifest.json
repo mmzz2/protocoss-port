@@ -2019,7 +2019,13 @@
   {
    "path": "PROTOCOS.FNT",
    "size": 210374,
-   "sha256": "5c46d2e89007baf00cb463c549e5cb6bbdffafe15859415dcbf595181fe6d6e7"
+   "sha256": "5c46d2e89007baf00cb463c549e5cb6bbdffafe15859415dcbf595181fe6d6e7",
+   "alternates": [
+    {
+     "size": 210119,
+     "sha256": "2e2f8d17c006c9fea557e6e72750be4185b8789ad7fd1036bed5b856a1b3d5bd"
+    }
+   ]
   },
   {
    "path": "S&W/BATEFF.DAT",
