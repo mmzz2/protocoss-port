@@ -59,6 +59,9 @@ int GamepadInput::ControlOf(SDL_Gamepad* pad, SDL_GamepadButton button) const {
         case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return kDown;
         case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return kLeft;
         case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return kRight;
+        // Select. Android 는 기기의 뒤로 가기 키도 이 단추로 보낸다 (SDL 이 AKEYCODE_BACK 을 BACK 으로 바꾼다).
+        // 그래서 Esc 로 쓴다: 게임에서는 취소, 타이틀에서는 앱 종료.
+        case SDL_GAMEPAD_BUTTON_BACK: return kEsc;
         default: break;
     }
     switch (SDL_GetGamepadButtonLabel(pad, button)) {

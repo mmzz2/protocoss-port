@@ -306,7 +306,7 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
         return SDL_APP_CONTINUE;
     }
     if ((event->type == SDL_EVENT_KEY_DOWN && event->key.scancode == SDL_SCANCODE_F1 && !event->key.repeat) ||
-        (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && event->gbutton.button == SDL_GAMEPAD_BUTTON_BACK)) {
+        (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && event->gbutton.button == SDL_GAMEPAD_BUTTON_START)) {
         OpenSettings(app);
         return SDL_APP_CONTINUE;
     }
@@ -383,6 +383,9 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
     if (app.game_finished && !app.game_error.empty()) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Protocoss", app.game_error.c_str(), app.window);
         return SDL_APP_FAILURE;
+    }
+    if (app.game_finished) {
+        return SDL_APP_SUCCESS;  // 타이틀에서 Esc (뒤로 가기): 앱을 끝낸다
     }
     if (app.paused) {
         SDL_Delay(50);

@@ -1267,6 +1267,14 @@ int CommandGamepad() {
         button(SDL_GAMEPAD_BUTTON_NORTH, true);
         check("Y -> nothing", keyboard.LastPressed() == input::scan::kEnter);
         button(SDL_GAMEPAD_BUTTON_NORTH, false);
+        wait_hold();
+        button(SDL_GAMEPAD_BUTTON_START, true);  // Start 는 앱이 설정 화면에 쓴다
+        check("start -> nothing", keyboard.LastPressed() == input::scan::kEnter);
+        button(SDL_GAMEPAD_BUTTON_START, false);
+        wait_hold();
+        button(SDL_GAMEPAD_BUTTON_BACK, true);  // Select (Android 뒤로 가기)
+        check("select/back -> esc", keyboard.Take(input::scan::kEsc));
+        button(SDL_GAMEPAD_BUTTON_BACK, false);
         const struct { SDL_GamepadButton b; std::uint8_t code; const char* name; } dirs[] = {
             {SDL_GAMEPAD_BUTTON_DPAD_UP, input::scan::kUp, "dpad up -> up"},
             {SDL_GAMEPAD_BUTTON_DPAD_DOWN, input::scan::kDown, "dpad down -> down"},
