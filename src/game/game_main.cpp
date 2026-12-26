@@ -127,6 +127,10 @@ void GameMain(Engine& engine, const std::string& save_dir) {
     const SaveStore store(save_dir, &engine.Data());
     SDL_Log("saves: %s", save_dir.empty() ? "(none, read only)" : save_dir.c_str());
     while (true) {
+        // 원본은 메뉴의 끝내기와 게임 오버에서 DOS 로 나가 음악도 함께 끝난다. 포트는 타이틀로 돌아오므로
+        // 남은 곡(필드, 게임 오버)을 여기서 멈추고 메뉴가 줄인 음량을 되돌린다. 타이틀에는 음악이 없다.
+        engine.StopMusic();
+        engine.SetMusicVolume(engine.music_volume);
         try {
             if (RunTitle(engine) == TitleChoice::kNewStart) {
                 NewGame(engine, store);
