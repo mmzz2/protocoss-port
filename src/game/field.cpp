@@ -373,13 +373,14 @@ void Field::ShowFrames(int frames) {
 
 void Field::Enter(const FieldEntry& entry) {
     active_ = false;
+    AdoptMusicVar();
     if (music_ < 0) {
         e_.FadeOut();  // 처음 들어갈 때 (0x0002B900)
     } else if (music_ != entry.music) {
         FadeOutForMove();
     }
     const bool music_changed = music_ != entry.music;
-    music_ = entry.music;
+    SetMusicNumber(entry.music);
     LoadMap(entry.map);
     LoadPeopleSprites();
     PlacePlayer(entry);
@@ -444,11 +445,28 @@ void Field::AfterBattle(int flag) {
     encounter_steps = encounter_base;  // 0x0007E042 = 0x00071570
 }
 
+// 원본은 지금 필드 음악을 변수 4번(0x0007E2A8)에 두고 맵을 옮길 때 그 값과 비교한다 (0x0001EF44).
+// 보스 전투 뒤(0x0007E2A8 = 0)나 여관에서 잔 뒤처럼 다른 곳이 그 값을 바꾸면 포트의 music_ 도 따른다.
+// 그러지 않으면 같은 곡 번호로 돌아올 때 전투·여관 음악이 그대로 남는다.
+void Field::AdoptMusicVar() {
+    if (state_ && music_ >= 0 && state_->Var(4) != music_) {
+        music_ = state_->Var(4);
+    }
+}
+
+void Field::SetMusicNumber(int music) {
+    music_ = music;
+    if (state_) {
+        state_->Var(4) = static_cast<std::uint16_t>(music < 0 ? 0 : music);
+    }
+}
+
 void Field::MoveTo(const FieldEntry& entry) {
     active_ = false;
+    AdoptMusicVar();
     FadeOutForMove();
     const bool music_changed = music_ != entry.music;
-    music_ = entry.music;
+    SetMusicNumber(entry.music);
     LoadMap(entry.map);
     LoadPeopleSprites();
     PlacePlayer(entry);

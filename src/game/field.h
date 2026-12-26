@@ -184,6 +184,8 @@ private:
     void FlipPanned();                            // 메인 루프의 페이지 넘기기 + 0x0002C9D7
     void SetupPaletteCycles();                    // 0x0002BB40
     void FadeOutForMove();
+    void AdoptMusicVar();  // 변수 4번(지금 음악)이 바뀌었으면 music_ 을 맞춘다
+    void SetMusicNumber(int music);  // music_ 과 변수 4번을 함께 바꾼다 (원본은 변수 4번 하나)
     void ShowFrames(int frames);
     void PlacePlayer(const FieldEntry& entry);    // 0x00023224
     void LoadPeopleSprites();                     // 0x000235E4

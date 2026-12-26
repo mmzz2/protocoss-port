@@ -184,8 +184,9 @@ void Field::WalkPlayerTo(int target_scroll_x, int target_scroll_y, int target_x,
 // 0x00010A54
 void Field::AutoAnimation(int index, bool fade, int music) {
     const int saved_speed = speed_;
+    AdoptMusicVar();
     const bool music_changed = music_ != music;
-    music_ = music;
+    SetMusicNumber(music);
     if (fade) {
         active_ = false;
         for (int step = 64; step >= 0; --step) {
