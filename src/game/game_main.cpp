@@ -132,7 +132,12 @@ void GameMain(Engine& engine, const std::string& save_dir) {
         engine.StopMusic();
         engine.SetMusicVolume(engine.music_volume);
         try {
-            if (RunTitle(engine) == TitleChoice::kNewStart) {
+            const TitleChoice choice = RunTitle(engine);
+            if (choice == TitleChoice::kQuit) {
+                SDL_Log("title: quit");
+                return;
+            }
+            if (choice == TitleChoice::kNewStart) {
                 NewGame(engine, store);
             } else {
                 Continue(engine, store);

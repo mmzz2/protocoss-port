@@ -94,6 +94,11 @@ TitleChoice RunTitle(Engine& e) {
     while (true) {
         AnimateMenu(e, selected == 0 ? MenuState::kNewStart : MenuState::kContinue);
         const int key = keys.Poll(e.Keyboard());
+        if (key == 0x01) {
+            e.PlaySfx(kSfxSelect);
+            e.FadeOut();
+            return TitleChoice::kQuit;  // 포트: 앱을 끝낸다
+        }
         if (key == 0x39 || key == 0x1C) {
             e.PlaySfx(kSfxSelect);
             break;
