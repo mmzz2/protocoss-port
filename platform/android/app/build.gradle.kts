@@ -17,6 +17,13 @@ plugins {
 val repoRoot: File = rootDir.resolve("../..").canonicalFile
 val privateDir: File = repoRoot.resolve("private")
 
+// 판 번호는 저장소 맨 위 CMakeLists.txt 의 project(VERSION) 하나만 고친다. versionCode 는
+// MAJOR x 10000 + MINOR x 100 + PATCH (1.0.0 -> 10000).
+val projectVersion: String = Regex("""project\(protocoss\s+VERSION\s+(\d+)\.(\d+)\.(\d+)""")
+    .find(repoRoot.resolve("CMakeLists.txt").readText())?.groupValues?.drop(1)?.joinToString(".")
+    ?: error("project VERSION not found in CMakeLists.txt")
+val projectVersionCode: Int = projectVersion.split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
+
 // ---------------------------------------------------------------------------
 // SDL3 소스: platform/android/.sdl/ 에 받아 둔다 (git 제외). 버전과 해시는 cmake/SDL3.cmake 와 같게 유지한다.
 // CMake 구성과 IDE 동기화가 소스를 바로 필요로 하므로 Gradle 구성 단계에서 준비한다 (처음 한 번만 받는다).
@@ -123,8 +130,8 @@ android {
         applicationId = providers.gradleProperty("protocoss.applicationId").get()
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.0.1"
+        versionCode = projectVersionCode
+        versionName = projectVersion
 
         externalNativeBuild {
             cmake {
