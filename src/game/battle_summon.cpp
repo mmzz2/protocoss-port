@@ -459,8 +459,9 @@ void Battle::SummonDamage(int k) {
 void Battle::SummonSpend(int k) {
     const int cost = SB(k, 0x24) * 10;
     SetSB16(k, 0x26, cost < SB16(k, 0x26) ? SB16(k, 0x26) - cost : 0);
-    if (cost < SB16(k, 0x2A)) {
-        SetSB16(k, 0x2A, SB16(k, 0x2A) - cost);
+    const int grow = cost * (e_.CheatOn(Cheat::kOrbExp) ? 16 : 1);  // 치트: 소환수 경험치 16배 (기운은 그대로 쓴다)
+    if (grow < SB16(k, 0x2A)) {
+        SetSB16(k, 0x2A, SB16(k, 0x2A) - grow);
         return;
     }
     const int level = std::min(SB(k, 0x24) + 1, 5);
