@@ -676,7 +676,7 @@ int Battle::GainExp() {
         }
     }
     if (e_.CheatOn(Cheat::kExpMoney)) {
-        exp *= 4;  // 치트: 돈은 원본처럼 경험치의 두 배라 함께 네 배가 된다
+        exp *= 16;  // 치트: 돈은 원본처럼 경험치의 두 배라 함께 16배가 된다
     }
     state_.SetMem32(0x7EA34, state_.Mem32(0x7EA34) + exp * 2);
     for (int n = 0; n < pc_alive_n_; ++n) {

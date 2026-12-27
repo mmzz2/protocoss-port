@@ -1007,7 +1007,7 @@ bool Battle::SpellList(bool orb) {
         if (!e_.CheatOn(Cheat::kInfiniteMp)) {
             energy = static_cast<std::uint8_t>(energy < cost ? 0 : energy - cost);
         }
-        const int rate = (pc_turn_ < 11 ? kOrbRate[pc_turn_][orb_] : 0) * (e_.CheatOn(Cheat::kOrbExp) ? 4 : 1);
+        const int rate = (pc_turn_ < 11 ? kOrbRate[pc_turn_][orb_] : 0) * (e_.CheatOn(Cheat::kOrbExp) ? 16 : 1);
         const int need = PI(i, 0x939B + orb_ * 4);
         if (need < rate * cost) {
             std::uint8_t& level = P(i)[0x938F + orb_];
