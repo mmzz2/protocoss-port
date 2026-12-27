@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(protocoss
-    VERSION 1.0.2
+    VERSION 1.0.3
     DESCRIPTION "Engine reimplementation of the 1996 DOS RPG Protocoss"
     LANGUAGES C CXX)
 

@@ -137,19 +137,30 @@ void Menu::DrawBar(int x, int y, const std::vector<std::uint8_t>& bar) {
 void Menu::Cheats() {
     const int n = static_cast<int>(kCheatList.size());
     int sel = 0;
-    const std::string on_text = formats::Utf8ToJohab("켬");
-    const std::string off_text = formats::Utf8ToJohab("끔");
     while (true) {
         const std::uint32_t bits = e_.Cheats();
         for (int i = 0; i < n; ++i) {
             const int y = 0x2A + i * 0x11;
-            const bool on = (bits & static_cast<std::uint32_t>(kCheatList[static_cast<std::size_t>(i)].bit)) != 0;
+            const CheatInfo& c = kCheatList[static_cast<std::size_t>(i)];
+            const int value = CheatValue(bits, c);
+            const bool on = value != 0;
             const std::uint8_t label_color = i == sel ? 0x50 : 0xD3;
             if (i == sel) {
                 e_.DrawTextShadow(0x1C, y, ">", 0x50, D());
             }
             e_.DrawTextShadow(0x2C, y, formats::Utf8ToJohab(kCheatList[static_cast<std::size_t>(i)].label), label_color, D());
-            e_.DrawTextShadow(0x120, y, on ? on_text : off_text, on ? 0x50 : 0x58, D());
+            // 값은 오른쪽 끝(0x138)에 맞춘다. 조합형 한글은 2바이트에 16픽셀, ASCII 는 8픽셀.
+            const std::string text = formats::Utf8ToJohab(CheatValueName(c, value));
+            int width = 0;
+            for (std::size_t k = 0; k < text.size(); ++k) {
+                if (static_cast<std::uint8_t>(text[k]) >= 0x80) {
+                    ++k;
+                    width += 16;
+                } else {
+                    width += 8;
+                }
+            }
+            e_.DrawTextShadow(0x138 - width, y, text, on ? 0x50 : 0x58, D());
         }
         Present();
         const int key = Key();
@@ -165,7 +176,9 @@ void Menu::Cheats() {
             sel = (sel + 1) % n;
         } else if (key == 0x1C || key == 0x39 || key == 0x4B || key == 0x4D) {
             Sfx(8);
-            e_.SetCheats(bits ^ static_cast<std::uint32_t>(kCheatList[static_cast<std::size_t>(sel)].bit));
+            const CheatInfo& c = kCheatList[static_cast<std::size_t>(sel)];
+            const int dir = key == 0x4B ? -1 : 1;
+            e_.SetCheats(SetCheatValue(bits, c, (CheatValue(bits, c) + dir + c.choices) % c.choices));
         }
     }
 }
