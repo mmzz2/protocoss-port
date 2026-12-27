@@ -877,7 +877,7 @@ int CommandMenu(const fs::GameData& data, int slot, const std::string& out_dir, 
     } catch (const game::GameOver&) {
         std::printf("MENU game over\n");
     }
-    std::printf("MENU %d screen(s), area %d map %d\n", shot, field.Area(), field.MapIndex());
+    std::printf("MENU %d screen(s), area %d map %d (state area %u)\n", shot, field.Area(), field.MapIndex(), state->Area());
     return 0;
 }
 
