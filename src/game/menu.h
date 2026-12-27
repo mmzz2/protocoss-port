@@ -80,6 +80,15 @@ private:
     void Cheats();
     std::array<std::vector<std::uint8_t>, 2> cheat_bar_;  // 112x16 픽셀: 흐림, 밝음 (0xFF = 비움)
     std::vector<std::uint8_t> cheat_title_;               // 제목 글자 (112x16)
+    std::vector<std::uint8_t> TextBar(const char* text) const;  // 하위 화면 제목처럼 쓴 영문 글자 (112x16)
+
+    // ---- 구슬·소환수 정보 (menu_info.cpp). STATUS 화면에서 스페이스로 넘긴다. 원본에 없는 화면. ----
+    void InfoPanel(const char* title);
+    void DrawOrbInfo(int id, int& scroll);  // 줄이 많으면 scroll 부터 (위·아래 키)
+    void DrawSummonInfo();
+    void DrawRatio(int x, int y, int now, int max, std::uint8_t color);
+    int OrbList(int id, int* out) const;   // 보여 줄 구슬 번호들 (레벨이 있거나 장착한 것)
+    static int InfoRows();
 
     // ---- 동료 (menu_party.cpp) ----
     int PickMember(int mode);                 // 0x0001AE4C (상태) / 0x00016B48 (장비) / 0x00018BD0 (마법)

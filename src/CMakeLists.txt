@@ -35,6 +35,7 @@ add_library(protocoss_core STATIC
     game/game_state.cpp
     game/menu.cpp
     game/menu_cheat.cpp
+    game/menu_info.cpp
     game/menu_items.cpp
     game/menu_shop.cpp
     game/menu_key.cpp
