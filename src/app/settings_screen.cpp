@@ -60,8 +60,8 @@ std::string SettingsScreen::Value(int row) const {
     if (row == kCloseRow) {
         return "";
     }
-    const auto bit = static_cast<std::uint32_t>(game::kCheatList[static_cast<std::size_t>(row - 1)].bit);
-    return (values_.cheats & bit) ? "켬" : "끔";
+    const auto& c = game::kCheatList[static_cast<std::size_t>(row - 1)];
+    return game::CheatValueName(c, game::CheatValue(values_.cheats, c));
 }
 
 bool SettingsScreen::Toggle(int row, int dir) {
@@ -73,7 +73,8 @@ bool SettingsScreen::Toggle(int row, int dir) {
         open_ = false;
         return false;
     }
-    values_.cheats ^= static_cast<std::uint32_t>(game::kCheatList[static_cast<std::size_t>(row - 1)].bit);
+    const auto& c = game::kCheatList[static_cast<std::size_t>(row - 1)];
+    values_.cheats = game::SetCheatValue(values_.cheats, c, (game::CheatValue(values_.cheats, c) + dir + c.choices) % c.choices);
     return true;
 }
 

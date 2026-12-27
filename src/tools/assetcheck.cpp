@@ -332,6 +332,24 @@ int CommandSelfTest() {
     expect(johab_ok, "utf-8 to johab round trip");
     expect(formats::Utf8ToJohab("A1") == "A1", "utf-8 to johab keeps ascii");
 
+    // 치트 무작위 전투 빈도: 1.0.2 까지의 "절반"(비트 3 하나)이 그대로 절반이고, 네 단계를 돈다
+    const game::CheatInfo* encounter = nullptr;
+    for (const auto& c : game::kCheatList) {
+        if (c.bit == game::Cheat::kFewerBattles) encounter = &c;
+    }
+    expect(encounter && encounter->choices == 4, "encounter cheat has four levels");
+    if (encounter) {
+        expect(game::CheatValue(static_cast<std::uint32_t>(game::Cheat::kFewerBattles), *encounter) == 1, "old half setting reads as half");
+        std::uint32_t bits = static_cast<std::uint32_t>(game::Cheat::kExpMoney);
+        bool cycle_ok = true;
+        for (int v = 0; v < 4; ++v) {
+            bits = game::SetCheatValue(bits, *encounter, v);
+            cycle_ok = cycle_ok && game::CheatValue(bits, *encounter) == v && game::EncounterLevel(bits) == v &&
+                       (bits & static_cast<std::uint32_t>(game::Cheat::kExpMoney)) != 0 && (bits & ~game::kAllCheats) == 0;
+        }
+        expect(cycle_ok, "encounter levels set and read back");
+    }
+
     std::printf(failures ? "SELFTEST FAILED (%d)\n" : "SELFTEST OK\n", failures);
     return failures ? 1 : 0;
 }
