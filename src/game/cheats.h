@@ -13,7 +13,7 @@ enum class Cheat : std::uint32_t {
     kInvincible = 1u << 2,    // 동료가 피해와 상태 이상을 받지 않는다
     kFewerBattles = 1u << 3,  // 무작위 전투 절반
     kFast = 1u << 4,          // 게임 속도 2배 (앱이 시계를 두 배로 돌린다)
-    kInfiniteMp = 1u << 5,    // 마력과 구슬 기운이 줄지 않는다
+    kInfiniteMp = 1u << 5,    // 마력, 구슬 기운, 소환수 기운이 줄지 않는다
     kSureFlee = 1u << 6,      // 도망이 언제나 성공한다 (스크립트 전투는 원본처럼 실패)
     kHealAfter = 1u << 7,     // 이긴 뒤 살아 있는 동료의 체력과 마력을 모두 채운다
     kOrbExp = 1u << 8,        // 구슬 경험치와 소환수 경험치 16배

@@ -458,8 +458,10 @@ void Battle::SummonDamage(int k) {
 // 0x0002E030: 기운을 레벨 x 10 만큼 쓰고, 다음 레벨까지 남은 값 (+0x2A) 이 다 되면 레벨이 오른다 (5 까지, 기운은 그대로)
 void Battle::SummonSpend(int k) {
     const int cost = SB(k, 0x24) * 10;
-    SetSB16(k, 0x26, cost < SB16(k, 0x26) ? SB16(k, 0x26) - cost : 0);
-    const int grow = cost * (e_.CheatOn(Cheat::kOrbExp) ? 16 : 1);  // 치트: 소환수 경험치 16배 (기운은 그대로 쓴다)
+    if (!e_.CheatOn(Cheat::kInfiniteMp)) {  // 치트: 마력 무한이면 소환수 기운도 줄지 않는다
+        SetSB16(k, 0x26, cost < SB16(k, 0x26) ? SB16(k, 0x26) - cost : 0);
+    }
+    const int grow = cost * (e_.CheatOn(Cheat::kOrbExp) ? 16 : 1);  // 치트: 소환수 경험치 16배
     if (grow < SB16(k, 0x2A)) {
         SetSB16(k, 0x2A, SB16(k, 0x2A) - grow);
         return;
