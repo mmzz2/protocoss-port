@@ -105,7 +105,13 @@ void Menu::BuildCheatEntry() {
         Write(bar, e_.GameFont(), "CHEAT", lit != 0);
         cheat_bar_[static_cast<std::size_t>(lit)] = std::move(bar);
     }
-    Write(cheat_title_, e_.GameFont(), "CHEAT", true);
+    cheat_title_ = TextBar("CHEAT");
+}
+
+std::vector<std::uint8_t> Menu::TextBar(const char* text) const {
+    std::vector<std::uint8_t> bar(kBarW * kBarH, kClear);
+    Write(bar, e_.GameFont(), text, true);
+    return bar;
 }
 
 void Menu::DrawBar(int x, int y, const std::vector<std::uint8_t>& bar) {

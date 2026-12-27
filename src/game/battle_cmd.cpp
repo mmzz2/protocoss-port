@@ -989,7 +989,12 @@ bool Battle::SpellList(bool orb) {
         MonsterTurn();
         if (pc_alive_n_ == 0 || P(pc_turn_)[0x93E3] == 5 || mon_alive_n_ == 0) {
             PanelDown();
-            chosen_spell_ = 0xFF;
+            // 원본은 여기서 고른 마법을 지워, 마지막 몬스터를 쓰러뜨린 마법은 기운·마력을 쓰지 않고 구슬
+            // 경험치와 마법 사용 횟수도 쌓지 않는다(원본 버그). 포트는 마법을 이미 썼으면(open == false)
+            // 그대로 값을 치른다. 고르는 동안 전투가 끝났으면 원본처럼 아무것도 하지 않는다.
+            if (open) {
+                chosen_spell_ = 0xFF;
+            }
             break;
         }
         UpdateBars();

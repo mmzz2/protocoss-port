@@ -205,23 +205,46 @@ void Menu::DrawMemberCard(int x, int y, int slot, bool selected) {
 int Menu::Status(int slot) {
     e_.ClearKeys();
     Panel(kStatusPanel);
+    int page = 0;  // 0 STATUS, 1 구슬, 2 소환수 (1·2 는 포트가 더한 화면, menu_info.cpp)
+    int scroll = 0;
     while (true) {
-        DrawStatus(PartyId(slot));
+        if (page == 0) {
+            DrawStatus(PartyId(slot));
+        } else if (page == 1) {
+            DrawOrbInfo(PartyId(slot), scroll);
+        } else {
+            DrawSummonInfo();
+        }
         const int key = Key();
         if (key == 0x01) {
             Sfx(8);
             break;
+        }
+        if (key == 0x39 || key == 0x1C) {
+            Sfx(0x0C);
+            page = (page + 1) % 3;
+            scroll = 0;
+            if (page == 0) {
+                Panel(kStatusPanel);
+            } else {
+                InfoPanel(page == 1 ? "ORB" : "SUMMON");
+            }
+            continue;
         }
         if (key == 0x4B) {
             Sfx(0x0C);
             if (--slot < 0) {
                 slot = count_ - 1;
             }
+            scroll = 0;
         } else if (key == 0x4D) {
             Sfx(0x0C);
             if (++slot > count_ - 1) {
                 slot = 0;
             }
+            scroll = 0;
+        } else if (page == 1 && (key == 0x48 || key == 0x50)) {
+            scroll += key == 0x48 ? -1 : 1;  // 구슬 화면 넘기기 (DrawOrbInfo 가 범위를 맞춘다)
         }
     }
     Panel(0x64);
