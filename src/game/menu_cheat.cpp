@@ -140,7 +140,7 @@ void Menu::Cheats() {
     while (true) {
         const std::uint32_t bits = e_.Cheats();
         for (int i = 0; i < n; ++i) {
-            const int y = 0x2A + i * 0x11;
+            const int y = 0x26 + i * 0x10;  // 11줄이 화면(0x10~0xD8)에 들어가게
             const CheatInfo& c = kCheatList[static_cast<std::size_t>(i)];
             const int value = CheatValue(bits, c);
             const bool on = value != 0;

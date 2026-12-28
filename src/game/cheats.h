@@ -18,6 +18,7 @@ enum class Cheat : std::uint32_t {
     kHealAfter = 1u << 7,     // 이긴 뒤 살아 있는 동료의 체력과 마력을 모두 채운다
     kOrbExp = 1u << 8,        // 구슬 경험치와 소환수 경험치 16배
     kSaveAnywhere = 1u << 9,  // 저장을 막는 곳에서도 메뉴의 저장 칸을 쓸 수 있다
+    kEnemyGauge = 1u << 11,   // 전투에서 몬스터의 차례 게이지를 그린다 (보기만 바뀐다)
     kFewerBattlesHigh = 1u << 10,  // 무작위 전투 빈도: 단계의 높은 비트 (1.0.2 까지의 "절반" 설정이 그대로 이어지게 따로 둔다)
 };
 
@@ -27,7 +28,7 @@ struct CheatInfo {
     int choices = 2;    // 값의 수. 2 면 켬/끔, 그보다 많으면 CheatValueName 의 단계
 };
 
-inline constexpr std::array<CheatInfo, 10> kCheatList = {{
+inline constexpr std::array<CheatInfo, 11> kCheatList = {{
     {Cheat::kExpMoney, "경험치와 돈 16배"},
     {Cheat::kDamage, "공격 피해 10배"},
     {Cheat::kInvincible, "무적"},
@@ -38,9 +39,10 @@ inline constexpr std::array<CheatInfo, 10> kCheatList = {{
     {Cheat::kHealAfter, "전투 뒤 모두 회복"},
     {Cheat::kOrbExp, "구슬 소환수 경험치 16배"},
     {Cheat::kSaveAnywhere, "아무 데서나 저장"},
+    {Cheat::kEnemyGauge, "적 차례 게이지 보기"},
 }};
 
-inline constexpr std::uint32_t kAllCheats = (1u << 11) - 1;
+inline constexpr std::uint32_t kAllCheats = (1u << 12) - 1;
 
 // 무작위 전투 빈도 단계: 0 그대로, 1 절반, 2 4분의 1, 3 8분의 1
 inline int EncounterLevel(std::uint32_t bits) {
