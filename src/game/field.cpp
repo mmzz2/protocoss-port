@@ -68,6 +68,9 @@ void Field::LoadArea(int area) {
     map_file_ = e_.ReadOrThrow(AreaPath(".\\MAP\\AREA%02d.MAP", area));
     soc_file_ = e_.ReadOrThrow(AreaPath(".\\MAP\\AREA%02d.SOC", area));
     area_ = area;
+    if (state_) {
+        state_->SetMem32(0x7E03C, static_cast<std::uint32_t>(area));  // 원본은 지역을 바꿀 때 곧바로 쓴다
+    }
 }
 
 void Field::LoadMap(int map) {

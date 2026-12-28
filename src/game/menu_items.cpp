@@ -81,7 +81,9 @@ void Menu::Items() {
         }
         const int item = list_[static_cast<std::size_t>(top + row)];
         const bool have = list_count_ >= 1;
-        const int area = static_cast<int>(state_.Area());
+        // 지금 지역은 필드에서 읽는다. 세이브 상태의 지역 값(0x0007E03C)을 저장할 때만 맞추던 때는
+        // 기차·배로 지역이 바뀐 뒤 이야기 물건(아스가르드 역의 금 등)을 저장·불러오기 전까지 못 썼다.
+        const int area = field_.Area();
         const int map = field_.MapIndex();
         if (have && (item == 0x19 || item == 0x1A)) {
             // 짐승 쫓는 향: 무작위 전투까지 걸음을 늘린다 (6단계의 전투가 쓴다)
