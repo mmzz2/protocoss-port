@@ -1,6 +1,7 @@
 // 전투 그리기 (PROTOCOS.EXE 0x0005D362 ~ 0x00064E1E 부근). battle.h 참고.
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 
@@ -193,6 +194,39 @@ void Battle::DrawGauges() {
         const int st = P(i)[0x93E3];
         if (st != 5 && st != 2 && st != 0 && P(i)[0x9340] != 0) {
             FillRect(PS(i, 0x934C) + 6, panel_y_ + PS(i, 0x934E), static_cast<std::int8_t>(P(i)[0x9340]), 2, 0x50);
+        }
+    }
+    if (e_.CheatOn(Cheat::kEnemyGauge)) {
+        DrawMonsterGauges();
+    }
+}
+
+// 치트: 몬스터의 차례 게이지 (+0x14, 0~0x1C. 다 차면 차례, ReadyMonster). 원본은 그리지 않는다.
+// 몬스터 그림 위 가운데에 검은 테두리, 회색 바탕, 흰 막대로 그린다. 위가 화면 밖이면 아래에 그린다.
+void Battle::DrawMonsterGauges() {
+    constexpr int kFull = 0x1C;
+    for (int k = 0; k < mon_alive_n_; ++k) {
+        const int m = mon_alive_[static_cast<std::size_t>(k)];
+        const int st = MI(m, 0x10);
+        if (st == 5 || st == 0) {
+            continue;
+        }
+        const std::uint8_t* spr = MSpr(m);
+        const int w = spr ? spr[0] : 0;
+        const int h = spr ? spr[2] : 0;
+        const int x = MX(m) + (w - kFull) / 2;
+        int y = MY(m) - 6;  // 머리 위. 화면 위로 넘치면 발밑에 그린다.
+        if (y < 0x12) {
+            y = std::min(MY(m) + h + 2, 0xB8 - 5);
+        }
+        if (x - 1 < 0x10 || x + kFull + 1 > 0x150) {
+            continue;  // 화면 밖 (들어오는 연출 중 등)
+        }
+        const int fill = std::clamp(MI(m, 0x14), 0, kFull);
+        FillRect(x - 1, y - 1, kFull + 2, 5, 0);     // 검은 테두리
+        FillRect(x, y, kFull, 3, 0x58);              // 빈 부분 (회색)
+        if (fill > 0) {
+            FillRect(x, y, fill, 3, fill >= kFull ? 0x50 : 0x52);  // 찬 부분 (다 차면 더 밝게)
         }
     }
 }

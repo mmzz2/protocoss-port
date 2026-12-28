@@ -12,8 +12,8 @@ namespace {
 // 판의 자리 (논리 좌표 320x240)
 constexpr float kPanelX = 40, kPanelW = 240;
 constexpr float kRowH = 16;
-constexpr float kTitleY = 10;
-constexpr float kFirstRowY = 34;
+constexpr float kTitleY = 6;
+constexpr float kFirstRowY = 26;
 constexpr int kStickOn = 16000, kStickOff = 11000;
 
 // 줄: 0 터치 조작, 1..N 치트, N+1 닫기

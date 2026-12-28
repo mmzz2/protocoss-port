@@ -122,6 +122,7 @@ private:
     void ShowLevelUp();          // 0x00060D88
     void WriteBack();            // 0x00060780
     void HealAfterVictory();     // 치트
+    void DrawMonsterGauges();    // 치트: 적 차례 게이지 (battle_draw.cpp)
     void GameOverScreen();       // 0x000625A9 앞부분
     void CheckMusic();           // 0x0006166F
 
