@@ -707,7 +707,7 @@ int CommandMenu(const fs::GameData& data, int slot, const std::string& out_dir, 
         p = q + 1;
     }
     // 첫 낱말이 "@shop3.0" / "@magic3" / "@inn3" 이면 필드에 들어간 뒤 그 상점을 바로 연다.
-    // "@run1.5.39" 는 지역 1 을 열고 사건 5 를 인자 39 로 실행한다.
+    // "@run1.5.39" 는 지역 1 을 열고 사건 5 를 인자 39 로 실행한다. "@run4.4.6+4.4.33" 처럼 + 로 이어 차례로 실행한다.
     std::string direct;
     if (!steps.empty() && !steps[0].empty() && steps[0][0] == '@') {
         direct = steps[0].substr(1);
@@ -834,13 +834,23 @@ int CommandMenu(const fs::GameData& data, int slot, const std::string& out_dir, 
         } else if (direct.rfind("magic", 0) == 0) {
             menu.MagicShop(std::atoi(direct.c_str() + 5));
         } else if (direct.rfind("run", 0) == 0) {
-            char* end = nullptr;
-            const int area = static_cast<int>(std::strtol(direct.c_str() + 3, &end, 10));
-            const int event = static_cast<int>(std::strtol(end + 1, &end, 10));
-            const int param = static_cast<int>(std::strtol(end + 1, &end, 10));
-            vm.LoadArea(area);
-            state->Var(0) = static_cast<std::uint16_t>(event);
-            vm.Run(static_cast<std::uint16_t>(param));
+            // "@run4.4.6+4.4.32": 사건을 차례로 실행한다 (앞 사건으로 맵에 들어간 뒤 그 맵의 사건)
+            const char* p = direct.c_str() + 3;
+            while (true) {
+                char* end = nullptr;
+                const int area = static_cast<int>(std::strtol(p, &end, 10));
+                const int event = static_cast<int>(std::strtol(end + 1, &end, 10));
+                const int param = static_cast<int>(std::strtol(end + 1, &end, 10));
+                if (area != field.Area()) {
+                    vm.LoadArea(area);
+                }
+                state->Var(0) = static_cast<std::uint16_t>(event);
+                vm.Run(static_cast<std::uint16_t>(param));
+                if (*end != '+') {
+                    break;
+                }
+                p = end + 1;
+            }
         } else if (direct == "ending") {
             game::RunEnding(engine);
             std::printf("MENU ending finished\n");
