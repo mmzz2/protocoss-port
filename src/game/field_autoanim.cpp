@@ -224,10 +224,16 @@ void Field::AutoAnimation(int index, bool fade, int music) {
     }
     actors_.clear();
     auto byte = [&](std::size_t at) -> int { return at < file.size() ? file[at] : 0; };
-    auto read_actors = [&]() {  // 'S' 다음에서 시작, '/' 다음을 돌려준다
+    // 'S' 다음에서 시작, '/' 다음을 돌려준다. 원본은 배우 기록을 같은 칸에 덮어쓰기만 하고 나머지 값
+    // (지난번에 그린 자리, 방향, 속도 등)은 그대로 둔다. 그래서 다음 프레임에 지난 자리가 지워진다.
+    // 목록을 비우고 새로 만들면 그 자리가 사라져, 연출 도중 빠진 배우(환영의 숲에서 쓰러지는 로파니)가
+    // 한쪽 페이지에 남아 깜빡였다.
+    auto read_actors = [&]() {
+        std::vector<Actor> old = std::move(actors_);
         actors_.clear();
         while (p < file.size() && file[p] != '/') {
-            Actor a;
+            const std::size_t k = actors_.size();
+            Actor a = k < old.size() ? old[k] : Actor{};
             a.slot = file[p];
             a.tx = static_cast<int>(formats::ReadU32(file, p + 1));
             a.ty = static_cast<int>(formats::ReadU32(file, p + 5));
