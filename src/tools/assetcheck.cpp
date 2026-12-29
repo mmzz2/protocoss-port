@@ -18,6 +18,9 @@
 //       돈·경험치·체력·마력을 적는다.
 //   protocoss-assetcheck exe-strings <원본 폴더>
 //       엔진이 실행 파일에서 읽는 문구를 이 판에서 모두 찾는지 (판본마다 주소가 조금 다르다)
+//   protocoss-assetcheck summon-test <원본 폴더> <무리> <소환수 0~6> <레벨 1~5> [횟수] [출력 폴더] [keys]
+//       SAVE0 에 소환수를 넣고 명령 차례마다 부른다 (출력 폴더에 6귀선마다 화면). keys 면 명령 메뉴를
+//       실제 키로 지나 부른다 (마법 -> 소환 -> 고르기 -> 대상).
 //   protocoss-assetcheck settings-screen <원본 폴더> <출력.ppm> [아래로 옮길 줄 수]
 //       포트 설정 화면을 소프트웨어 렌더러로 그린다 (글자와 배치 확인)
 //   protocoss-assetcheck gamepad
@@ -1162,6 +1165,94 @@ int CommandSettingsScreen(const fs::GameData& data, const char* out_path, int do
     return SDL_SaveFile(out_path, rgb.data(), rgb.size()) ? 0 : 1;
 }
 
+// 소환수 확인: SAVE0 에 소환수 kind 를 level 로 넣고, 첫 차례마다 부르게 하며 화면을 남긴다
+int CommandSummonTest(const fs::GameData& data, int group, int kind, int level, int times, const std::string& out_dir,
+                      bool by_keys) {
+    video::Vga vga;
+    input::Keyboard keyboard;
+    audio::Mixer mixer;
+    system::RetraceClock clock;
+    clock.SetAutoAdvance(true);
+    int shot = 0;
+    bool started = false;
+    clock.SetPresenter([&] {
+        if (!started) return;
+        const auto r = clock.Retraces();
+        if (r > 200000) throw StopCapture{};
+        if (!out_dir.empty() && r % 6 == 0) {
+            std::vector<std::uint8_t> screen(320 * 200);
+            vga.CaptureVisible(screen.data());
+            char name[64];
+            std::snprintf(name, sizeof(name), "/s%05d.ppm", shot++);
+            WritePpm((out_dir + name).c_str(), screen, vga.Dac());
+        }
+        if (by_keys) {
+            // 실제 명령: 마법(오른쪽) -> 소환(아래) -> 고르기(엔터) -> 대상(엔터), 그사이 스페이스로 글을 넘긴다
+            static constexpr std::uint8_t kSeq[] = {input::scan::kRight, input::scan::kDown, input::scan::kEnter,
+                                                    input::scan::kEnter, input::scan::kSpace};
+            const auto phase = r % 150;
+            const std::uint8_t key = kSeq[(phase / 30) % 5];
+            if (phase % 30 == 0) keyboard.Press(key);
+            if (phase % 30 == 6) keyboard.Release(key);
+        } else {
+            if (r % 24 == 0) keyboard.Press(input::scan::kSpace);
+            if (r % 24 == 6) keyboard.Release(input::scan::kSpace);
+        }
+    });
+    game::Engine engine(data, vga, keyboard, mixer, clock);
+    engine.SetCheats(CheatsFromEnv());
+    engine.Init();
+    const game::SaveStore store("", &data);
+    auto file = store.Read(0);
+    auto state = file ? game::GameState::Parse(std::move(*file)) : std::nullopt;
+    if (!state) return 1;
+    for (int m = 0; m < 11; ++m) {  // 동료 체력 9999 (지지 않게)
+        const std::uint32_t base = 0x7EB10 + 0x99 * static_cast<std::uint32_t>(m);
+        if (state->Mem8(base + 0x0A) != 1) continue;
+        for (std::uint32_t off : {0x0Fu, 0x11u}) {
+            state->Mem8(base + off) = 9999 & 0xFF;
+            state->Mem8(base + off + 1) = 9999 >> 8;
+        }
+    }
+    game::GainSummon(engine, *state, kind, level);
+    game::Field field(engine);
+    game::ScriptVm vm(engine, field, *state);
+    field.SetScript(&vm);
+    field.SetState(&*state);
+    game::Battle battle(engine, field, *state);
+    clock.SetTickHook([&field, &battle] {
+        field.OnTimerTick();
+        battle.Tick();
+    });
+    try {
+        vm.LoadArea(static_cast<int>(state->Area()));
+        game::FieldEntry entry;
+        entry.map = static_cast<int>(state->MapIndex());
+        entry.scroll_x = static_cast<int>(state->ScrollX());
+        entry.scroll_y = static_cast<int>(state->ScrollY());
+        entry.player_x = static_cast<int>(state->PlayerX());
+        entry.player_y = static_cast<int>(state->PlayerY());
+        entry.music = state->Var(4);
+        started = true;
+        field.Enter(entry);
+        for (int t = 0; t < times; ++t) {
+            state->SetMem16(0x80AFC + 0x2E * static_cast<std::uint32_t>(kind) + 0x26, 999);  // 기운
+            if (!by_keys) battle.ForceSummon(kind);
+            field.BeforeBattle();
+            battle.Run(group, 0);
+            field.AfterBattle(0);
+            std::printf("SUMMON run %d done (level now %d)\n", t, state->Mem8(0x80AFC + 0x2E * static_cast<std::uint32_t>(kind) + 0x24));
+        }
+    } catch (const StopCapture&) {
+        std::printf("SUMMON limit\n");
+    } catch (const std::exception& e) {
+        std::printf("SUMMON ERROR %s\n", e.what());
+        return 1;
+    }
+    std::printf("SUMMON %d screen(s)\n", shot);
+    return 0;
+}
+
 // 치트 확인: 원래 체력으로 한 무리와 싸우고 앞뒤의 돈·경험치·체력·마력을 적는다 (PROTOCOSS_CHEATS 로 치트)
 int CommandCheatBattle(const fs::GameData& data, bool new_game, int group, int party_spell, const std::string& out_dir) {
     std::string report;
@@ -1373,6 +1464,11 @@ int main(int argc, char** argv) {
     }
     if (cmd == "settings-screen" && argc >= 4) {
         return CommandSettingsScreen(data, argv[3], argc >= 5 ? std::atoi(argv[4]) : 0);
+    }
+    if (cmd == "summon-test" && argc >= 6) {
+        return CommandSummonTest(data, std::atoi(argv[3]), std::atoi(argv[4]), std::atoi(argv[5]),
+                                 argc >= 7 ? std::atoi(argv[6]) : 1, argc >= 8 ? argv[7] : "",
+                                 argc >= 9 && std::string(argv[8]) == "keys");
     }
     if (cmd == "cheat-battle" && argc >= 5) {
         return CommandCheatBattle(data, std::string(argv[3]) == "start", std::atoi(argv[4]), argc >= 6 ? std::atoi(argv[5]) : -1,
