@@ -1278,7 +1278,12 @@ int CommandSummonTest(const fs::GameData& data, int group, int kind, int level, 
         field.Enter(entry);
         for (int t = 0; t < times; ++t) {
             state->SetMem16(0x80AFC + 0x2E * static_cast<std::uint32_t>(kind) + 0x26, 999);  // 기운
-            if (!by_keys) battle.ForceSummon(kind, SDL_getenv("PROTOCOSS_SUMMON_WAIT") ? std::atoi(SDL_getenv("PROTOCOSS_SUMMON_WAIT")) : 0);
+            // PROTOCOSS_MONSTER_SPELL=n 이면 소환 대신 몬스터가 첫 차례에 마법 n 을 쓴다 (몬스터 마법 연출 확인)
+            if (const char* ms = SDL_getenv("PROTOCOSS_MONSTER_SPELL")) {
+                battle.ForceMonsterSpell(std::atoi(ms));
+            } else if (!by_keys) {
+                battle.ForceSummon(kind, SDL_getenv("PROTOCOSS_SUMMON_WAIT") ? std::atoi(SDL_getenv("PROTOCOSS_SUMMON_WAIT")) : 0);
+            }
             // PROTOCOSS_FIRST_SPELL=n 이면 첫 차례에 구슬 마법 n 을 먼저 쓴다 (예: 63 아이롤토스)
             if (t == 0 && SDL_getenv("PROTOCOSS_FIRST_SPELL")) battle.ForcePartySpell(std::atoi(SDL_getenv("PROTOCOSS_FIRST_SPELL")));
             field.BeforeBattle();
