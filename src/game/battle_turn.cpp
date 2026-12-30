@@ -1256,7 +1256,7 @@ void Battle::Hit() {
         }
         if (boss_ == 0) {
             if (!barrier) {
-                MonsterHit(0);
+                MonsterHit(-1);  // 맞은 몬스터만 (battle_draw.cpp MonsterHit 설명)
             } else {
                 int power = PU(i, 0x9375);
                 if (Rand(10) < PU(i, 0x9389)) {

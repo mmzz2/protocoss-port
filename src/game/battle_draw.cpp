@@ -800,13 +800,16 @@ void Battle::MonsterDeaths(int shade) {
 }
 
 // 0x0002EF18(summon): 맞은 몬스터가 좌우로 흔들린다 (0x00071C3D 표, -2 인 프레임은 한 색 0x50).
-// 소환수 기록 +0x25 (0x00080B21) 가 켜져 있으면 살아 있는 몬스터 모두. 동료 공격에서는 원본 레지스터에
-// 0 이 남아 소환수 0 의 값을 본다.
+// 소환수 기록 +0x25 (0x00080B21) 가 켜져 있으면 살아 있는 몬스터 모두. summon 이 음수면 맞은 몬스터만.
+// 동료의 일반 공격(0x00059862)은 인자를 정하지 않아, 바로 앞 화면 복사(0x0002CA5E)가 남긴 EAX(VGA 모드
+// 레지스터 & 0xFC, 보통 0x40)를 소환수 번호로 넘긴다. 그 칸은 소환수 표 밖이고 보통 0 이라 원본에서는 맞은
+// 몬스터만 흔들린다. 예전 포트는 0 으로 옮겨 메딜(소환수 0)이 모두 대상(레벨 4 이상)이면 모든 적이
+// 흔들렸다. 포트는 일반 공격에 -1 을 넘긴다.
 void Battle::MonsterHit(int summon) {
     std::array<std::uint8_t, 5> targets{};
     int n = 1;
     targets[0] = static_cast<std::uint8_t>(target_);
-    if (state_.Mem8(0x80B21 + static_cast<std::uint32_t>(summon) * 0x2E) != 0) {
+    if (summon >= 0 && state_.Mem8(0x80B21 + static_cast<std::uint32_t>(summon) * 0x2E) != 0) {
         n = mon_alive_n_;
         targets = mon_alive_;
     }
