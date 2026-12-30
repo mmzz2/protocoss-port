@@ -2262,6 +2262,25 @@ void Battle::MSpellGnome() {
     const int n = pc_alive_n_;
     SceneWithPanel();
     SaveClip();
+    // 원본은 대상의 발밑(cy)으로 줄인 자르기 사각형으로 동료 전원을 그려, 대상보다 아래에 선 동료가 잘리거나
+    // 사라졌다(화면 오른쪽 16픽셀도 잘린다). 포트는 빠지는 대상만 발밑에서 자르고 나머지는 평소 사각형으로 그린다.
+    const std::array<int, 4> normal = saved_clip_;
+    const auto draw_party = [&](int v, int cy, int dy) {  // dy < 0 이면 대상도 서 있는 그대로
+        const auto working = clip_;
+        for (std::size_t q = 0; q < pc_.size(); ++q) {
+            const int i = draw_order_[q];
+            clip_ = normal;
+            if (i == v) {
+                clip_[3] = cy;
+                if (dy >= 0) {
+                    DrawClipped(PS(i, 0x9328), PS(i, 0x932A) + dy, PcSprite(i));
+                    continue;
+                }
+            }
+            DrawPc(PS(i, 0x9328), PS(i, 0x932A), i);
+        }
+        clip_ = working;
+    };
     for (int k = 0; k < n; ++k) {
         const int v = victims[static_cast<std::size_t>(k)];
         const int half = FrameSize(v, 0) >> 1;
@@ -2272,21 +2291,14 @@ void Battle::MSpellGnome() {
         clip_[3] = cy;
         for (int r = 10; r < rmax; ++r) {
             Ellipse(cx, cy, r, 0);
-            DrawParty();
+            draw_party(v, cy, -1);
             Present();
         }
         e_.Delay(1);
         if (ResistLevel(v) < Rand(10)) {
             for (int dy = 0; dy < h; dy += 2) {
                 Ellipse(cx, cy, rmax, 0);
-                for (std::size_t q = 0; q < pc_.size(); ++q) {
-                    const int i = draw_order_[q];
-                    if (i == v) {
-                        DrawClipped(PS(i, 0x9328), PS(i, 0x932A) + dy, PcSprite(i));
-                    } else {
-                        DrawPc(PS(i, 0x9328), PS(i, 0x932A), i);
-                    }
-                }
+                draw_party(v, cy, dy);
                 Present();
             }
             const auto die = [&] {
@@ -2323,7 +2335,7 @@ void Battle::MSpellGnome() {
         }
         for (int r = rmax; 10 < r; --r) {
             Ellipse(cx, cy, r, 0);
-            DrawParty();
+            draw_party(v, cy, -1);
             Present();
         }
     }
@@ -3174,6 +3186,8 @@ void Battle::MSpellFireClaw() {
 // 원본은 저항을 대상 (0x00080D2A) 한 명의 레벨로만 본다.
 void Battle::MSpellBlackHole() {
     const int saved_clip = clip_[3];
+    // 놈(61)과 같은 문제: 빠지는 동료만 발밑에서 자르고 나머지는 평소 사각형으로 그린다.
+    const std::array<int, 4> normal = clip_;
     Sfx(0x12);
     SceneWithPanelParty();
     const auto holes = [&](int r) {
@@ -3205,7 +3219,10 @@ void Battle::MSpellBlackHole() {
                     if (i == v) {
                         DrawClipped(PcShift(i, 0) + PS(i, 0x9328), PS(i, 0x932A) + PcShift(i, 1) + dy, PcSprite(i));
                     } else {
+                        const int bottom = clip_[3];
+                        clip_ = normal;
                         DrawPc(PS(i, 0x9328), PS(i, 0x932A), i);
+                        clip_[3] = bottom;
                     }
                 }
                 Present();
@@ -3213,6 +3230,7 @@ void Battle::MSpellBlackHole() {
             SetP16(v, 0x936B, 0);
         }
     }
+    clip_ = normal;
     for (int r = 0x6E; 10 < r; r -= 4) {
         holes(r);
         DrawParty();
