@@ -1024,7 +1024,8 @@ std::string SweepBattleOne(const fs::GameData& data, int group, std::uint64_t li
     game::Engine engine(data, vga, keyboard, mixer, clock);
     engine.SetCheats(CheatsFromEnv());
     engine.Init();
-    const game::SaveStore store("", &data);
+    const char* save_dir = SDL_getenv("PROTOCOSS_SAVEDIR");  // 기기에서 꺼낸 세이브 등
+    const game::SaveStore store(save_dir ? save_dir : "", &data);
     auto file = new_game ? data.Read(".\\DATA\\START.DAT") : store.Read(0);
     auto state = file ? game::GameState::Parse(std::move(*file)) : std::nullopt;
     if (!state) return "ERROR no save";
