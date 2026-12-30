@@ -585,7 +585,9 @@ void Menu::DrawEquipPreview(int id, int cur, int weapon) {
             continue;
         }
         for (int i = 0; i < 6; ++i) {
-            s[i] += static_cast<std::uint16_t>(WeaponWord(w, 0x23 + 2 * i));
+            // 원본은 보정(i16)을 부호 없이 32비트 합에 더해, 음수 보정(스톤 실드의 민첩 -10 등)이 있으면
+            // 미리보기가 65782 처럼 나왔다(실제 능력치는 16비트라 맞다). 포트는 부호대로 더한다.
+            s[i] = static_cast<unsigned>(static_cast<int>(s[i]) + WeaponWord(w, 0x23 + 2 * i));
         }
     }
     for (int k = 4; k < 6; ++k) {
@@ -605,8 +607,9 @@ void Menu::DrawEquipPreview(int id, int cur, int weapon) {
             }
         }
     }
-    s[4] &= 0xFFFF;  // 원본은 이 둘만 16비트 변수에 센다
-    s[5] &= 0xFFFF;
+    for (unsigned& v : s) {
+        v &= 0xFFFF;  // 실제 능력치처럼 16비트
+    }
     const int pos[6][2] = {{0x87, 0xAD}, {0x87, 0xBB}, {0x87, 0xC9}, {300, 0xAD}, {300, 0xC9}, {300, 0xBB}};
     for (int i = 0; i < 6; ++i) {
         const bool up = M16(id, kStat[i]) < static_cast<std::uint16_t>(s[i]);

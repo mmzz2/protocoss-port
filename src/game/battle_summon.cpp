@@ -226,8 +226,10 @@ void Battle::SummonBanner(int k) {
 // 0x0002E77B: 대상 몬스터마다 그 자리에 VIS (소환수마다 위치와 효과음이 다르다. 6 은 한 번만)
 void Battle::SummonVisAt(const std::string& name, int k) {
     const int n = SB(k, 0x25) != 0 ? mon_alive_n_ : 1;
+    // 원본: 대상 수가 살아 있는 수와 같으면 살아 있는 목록, 아니면 고른 대상. 예전 포트는 "한 마리면 고른
+    // 대상"으로 옮겨, 모두 대상 소환에서 적이 하나 남으면 고르지 않은 대상(엉뚱한 번호)에 연출을 그렸다.
     std::array<std::uint8_t, 5> list = mon_alive_;
-    if (n == 1) {
+    if (n != mon_alive_n_) {
         list[0] = static_cast<std::uint8_t>(target_);
     }
     for (int t = 0; t < n; ++t) {
@@ -304,7 +306,7 @@ void Battle::SummonStrike(int k) {
     const int n = SB(k, 0x25) != 0 ? mon_alive_n_ : 1;
     std::array<int, 5> x{}, y{};
     for (int t = 0; t < n; ++t) {
-        const int m = n == 1 ? target_ : mon_alive_[static_cast<std::size_t>(t)];
+        const int m = n == mon_alive_n_ ? mon_alive_[static_cast<std::size_t>(t)] : target_;  // 원본 0x0002ECFA
         x[static_cast<std::size_t>(t)] = S16(M(m) + 0x24) + S16(M(m) + 0x89) + kShift[level][0];
         y[static_cast<std::size_t>(t)] = S16(M(m) + 0x26) + S16(M(m) + 0x8B) + kShift[level][1];
     }
@@ -427,8 +429,11 @@ void Battle::SummonDamage(int k) {
         default: break;
     }
     const int n = SB(k, 0x25) != 0 ? mon_alive_n_ : 1;
+    // 원본(0x0002E538): 모두 대상(+0x25)이 아닐 때만 고른 대상. 예전 포트는 "한 마리면 고른 대상"으로 옮겨,
+    // 모두 대상 소환(화룡 레벨 4·5 등)에서 적이 하나 남으면 고르지 않은 대상(엉뚱한 번호)에 피해를 줘
+    // 피해가 0 이 되고 빗나감 표시도 화면 밖에 그렸다.
     std::array<std::uint8_t, 5> list = mon_alive_;
-    if (n == 1) {
+    if (SB(k, 0x25) == 0) {
         list[0] = static_cast<std::uint8_t>(target_);
     }
     SceneWithPanelParty();

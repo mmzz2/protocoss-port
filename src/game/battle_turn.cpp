@@ -625,6 +625,30 @@ void Battle::CommandLoop() {
         }
         SceneCommand();
     }
+    if (forced_summon_ >= 0 && mon_alive_n_ > 0) {  // 검사용: 명령 차례마다 정한 소환수를 부른다
+        // 소환 목록을 보는 동안처럼 몬스터 차례를 돌린다 (forced_summon_wait_ 귀선)
+        for (int w = 0; w < forced_summon_wait_; ++w) {
+            DrawGauges();
+            Present();
+            mon_turn_ = ReadyMonster();
+            MonsterTurn();
+            if (pc_alive_n_ == 0 || mon_alive_n_ == 0) {
+                return;
+            }
+            UpdateBars();
+        }
+        const int s = forced_summon_;
+        if (SB(s, 0x25) == 0) {
+            target_ = mon_alive_[0];  // 실제 흐름처럼 하나만 노리는 소환만 대상을 고른다
+        }
+        PanelDown();
+        SummonBanner(s);
+        SummonEffect(s);
+        SummonDamage(s);
+        MonsterDeaths(2);
+        SummonSpend(s);
+        return;
+    }
     int key = Key();
     while (true) {
         DrawGauges();
