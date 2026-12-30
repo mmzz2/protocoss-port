@@ -638,7 +638,9 @@ void Battle::CommandLoop() {
             UpdateBars();
         }
         const int s = forced_summon_;
-        target_ = mon_alive_[0];
+        if (SB(s, 0x25) == 0) {
+            target_ = mon_alive_[0];  // 실제 흐름처럼 하나만 노리는 소환만 대상을 고른다
+        }
         PanelDown();
         SummonBanner(s);
         SummonEffect(s);
