@@ -49,6 +49,8 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include <atomic>
+#include <thread>
 
 #include "app/gamepad_input.h"
 #include "app/settings_screen.h"
@@ -1172,10 +1174,42 @@ int CommandSummonTest(const fs::GameData& data, int group, int kind, int level, 
     input::Keyboard keyboard;
     audio::Mixer mixer;
     system::RetraceClock clock;
-    clock.SetAutoAdvance(true);
+    // PROTOCOSS_REALTIME 이 있으면 앱처럼 다른 스레드가 실제 시간(약 70Hz)으로 시계를 돌린다
+    const bool realtime = SDL_getenv("PROTOCOSS_REALTIME") != nullptr;
+    clock.SetAutoAdvance(!realtime);
+    std::atomic<bool> stop_clock{false};
+    std::thread ticker;
+    if (realtime) {
+        ticker = std::thread([&] {
+            const Uint64 start = SDL_GetPerformanceCounter();
+            std::uint64_t done = 0;
+            while (!stop_clock) {
+                const double sec = static_cast<double>(SDL_GetPerformanceCounter() - start) / static_cast<double>(SDL_GetPerformanceFrequency());
+                const auto want = static_cast<std::uint64_t>(sec * system::kVgaRefreshHz);
+                if (want > done) {
+                    clock.Advance(want - done);
+                    done = want;
+                }
+                SDL_Delay(2);
+            }
+        });
+    }
+    struct StopTicker {
+        std::atomic<bool>& stop;
+        std::thread& t;
+        system::RetraceClock& c;
+        ~StopTicker() {
+            stop = true;
+            c.RequestQuit();
+            if (t.joinable()) t.join();
+        }
+    } stop_ticker{stop_clock, ticker, clock};
     int shot = 0;
     bool started = false;
+    const char* slow_env = SDL_getenv("PROTOCOSS_SLOW");  // 프레임마다 이만큼 (ms) 늦춘다: 느린 기기 흉내
+    const int slow_ms = slow_env ? std::atoi(slow_env) : 0;
     clock.SetPresenter([&] {
+        if (slow_ms > 0) SDL_Delay(static_cast<Uint32>(slow_ms));
         if (!started) return;
         const auto r = clock.Retraces();
         if (r > 200000) throw StopCapture{};
@@ -1188,10 +1222,14 @@ int CommandSummonTest(const fs::GameData& data, int group, int kind, int level, 
         }
         if (by_keys) {
             // 실제 명령: 마법(오른쪽) -> 소환(아래) -> 고르기(엔터) -> 대상(엔터), 그사이 스페이스로 글을 넘긴다
-            static constexpr std::uint8_t kSeq[] = {input::scan::kRight, input::scan::kDown, input::scan::kEnter,
-                                                    input::scan::kEnter, input::scan::kSpace};
-            const auto phase = r % 150;
-            const std::uint8_t key = kSeq[(phase / 30) % 5];
+            // PROTOCOSS_SUMMON_RIGHT=n 이면 소환 목록에서 오른쪽으로 n 칸 옮겨 고른다
+            static const int right = SDL_getenv("PROTOCOSS_SUMMON_RIGHT") ? std::atoi(SDL_getenv("PROTOCOSS_SUMMON_RIGHT")) : 0;
+            std::vector<std::uint8_t> seq = {input::scan::kRight, input::scan::kDown};
+            for (int k = 0; k < right; ++k) seq.push_back(input::scan::kRight);
+            seq.insert(seq.end(), {input::scan::kEnter, input::scan::kEnter, input::scan::kSpace});
+            const std::uint64_t cycle = 30 * seq.size();
+            const auto phase = r % cycle;
+            const std::uint8_t key = seq[static_cast<std::size_t>(phase / 30)];
             if (phase % 30 == 0) keyboard.Press(key);
             if (phase % 30 == 6) keyboard.Release(key);
         } else {
@@ -1202,7 +1240,9 @@ int CommandSummonTest(const fs::GameData& data, int group, int kind, int level, 
     game::Engine engine(data, vga, keyboard, mixer, clock);
     engine.SetCheats(CheatsFromEnv());
     engine.Init();
-    const game::SaveStore store("", &data);
+    // PROTOCOSS_SAVEDIR 가 있으면 그 폴더의 save0.dat (기기에서 꺼낸 세이브 등)
+    const char* save_dir = SDL_getenv("PROTOCOSS_SAVEDIR");
+    const game::SaveStore store(save_dir ? save_dir : "", &data);
     auto file = store.Read(0);
     auto state = file ? game::GameState::Parse(std::move(*file)) : std::nullopt;
     if (!state) return 1;
@@ -1237,7 +1277,9 @@ int CommandSummonTest(const fs::GameData& data, int group, int kind, int level, 
         field.Enter(entry);
         for (int t = 0; t < times; ++t) {
             state->SetMem16(0x80AFC + 0x2E * static_cast<std::uint32_t>(kind) + 0x26, 999);  // 기운
-            if (!by_keys) battle.ForceSummon(kind);
+            if (!by_keys) battle.ForceSummon(kind, SDL_getenv("PROTOCOSS_SUMMON_WAIT") ? std::atoi(SDL_getenv("PROTOCOSS_SUMMON_WAIT")) : 0);
+            // PROTOCOSS_FIRST_SPELL=n 이면 첫 차례에 구슬 마법 n 을 먼저 쓴다 (예: 63 아이롤토스)
+            if (t == 0 && SDL_getenv("PROTOCOSS_FIRST_SPELL")) battle.ForcePartySpell(std::atoi(SDL_getenv("PROTOCOSS_FIRST_SPELL")));
             field.BeforeBattle();
             battle.Run(group, 0);
             field.AfterBattle(0);

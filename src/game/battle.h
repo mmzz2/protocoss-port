@@ -48,7 +48,10 @@ public:
     // 검사용: 첫 동료 명령 차례에 이 마법을 쓴다 (대상 고르기는 그대로)
     void ForcePartySpell(int spell) { forced_party_spell_ = spell; }
     // 검사용: 명령 차례마다 소환수 kind 를 첫 몬스터에게 부른다 (기록은 부르는 쪽이 넣는다)
-    void ForceSummon(int kind) { forced_summon_ = kind; }
+    void ForceSummon(int kind, int wait = 0) {
+        forced_summon_ = kind;
+        forced_summon_wait_ = wait;
+    }
 
 private:
     // ---- 기록 ----
@@ -571,6 +574,7 @@ private:
     int forced_spell_ = -1;
     int forced_party_spell_ = -1;
     int forced_summon_ = -1;
+    int forced_summon_wait_ = 0;
     GridList items_, orb_list_, learned_list_;
     std::array<std::uint8_t, 0x27> item_list_{};      // 0x00080CF8
     std::array<std::uint8_t, 8> orb_spells_{};        // 0x00080C78

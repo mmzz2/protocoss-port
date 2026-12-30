@@ -617,7 +617,26 @@ void Battle::CommandLoop() {
     OpenCommand();
     menu_mode_ = 1;
     SceneCommand();
+    if (forced_party_spell_ >= 0) {  // 검사용: 첫 명령 차례에 정한 마법을 쓴다
+        chosen_spell_ = forced_party_spell_;
+        forced_party_spell_ = -1;
+        if (CastChosen(true)) {
+            return;
+        }
+        SceneCommand();
+    }
     if (forced_summon_ >= 0 && mon_alive_n_ > 0) {  // 검사용: 명령 차례마다 정한 소환수를 부른다
+        // 소환 목록을 보는 동안처럼 몬스터 차례를 돌린다 (forced_summon_wait_ 귀선)
+        for (int w = 0; w < forced_summon_wait_; ++w) {
+            DrawGauges();
+            Present();
+            mon_turn_ = ReadyMonster();
+            MonsterTurn();
+            if (pc_alive_n_ == 0 || mon_alive_n_ == 0) {
+                return;
+            }
+            UpdateBars();
+        }
         const int s = forced_summon_;
         target_ = mon_alive_[0];
         PanelDown();
@@ -627,14 +646,6 @@ void Battle::CommandLoop() {
         MonsterDeaths(2);
         SummonSpend(s);
         return;
-    }
-    if (forced_party_spell_ >= 0) {  // 검사용: 첫 명령 차례에 정한 마법을 쓴다
-        chosen_spell_ = forced_party_spell_;
-        forced_party_spell_ = -1;
-        if (CastChosen(true)) {
-            return;
-        }
-        SceneCommand();
     }
     int key = Key();
     while (true) {
