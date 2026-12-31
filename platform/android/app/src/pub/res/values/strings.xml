@@ -11,4 +11,5 @@
     <string name="import_unknown_title">알려지지 않은 판본</string>
     <string name="import_unknown_body">일부 파일이 이 앱이 확인한 원본 판본과 다릅니다. 계속하면 제대로 동작하지 않을 수 있습니다.</string>
     <string name="import_continue">그래도 계속</string>
+    <string name="import_licenses">라이선스</string>
 </resources>

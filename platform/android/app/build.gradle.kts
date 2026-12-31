@@ -201,7 +201,7 @@ androidComponents {
             sdlSourceDir.resolve("android-project/app/src/main/java").path)
     }
     onVariants(selector().withFlavor("edition" to "pub")) { variant ->
-        // 원본 판본 대조용 해시 목록 (파일 이름·크기·해시만): data/manifest.json
+        // 원본 판본 대조용 해시 목록 (파일 이름·크기·해시만) data/manifest.json, 라이선스 고지 data/NOTICE.txt
         variant.sources.assets?.addStaticSourceDirectory(repoRoot.resolve("data").path)
     }
     onVariants(selector().withFlavor("edition" to "personal")) { variant ->
@@ -211,7 +211,7 @@ androidComponents {
 
 // ---------------------------------------------------------------------------
 // 공개판 APK 검사: 원본 유래 파일이 들어가지 않았는지 확인한다 (docs/02-porting-plan.md 3.4절).
-// 에셋에는 manifest.json 만 있어야 하고, 원본 데이터의 확장자를 가진 항목이 있으면 실패한다.
+// 에셋에는 manifest.json 과 NOTICE.txt 만 있어야 하고, 원본 데이터의 확장자를 가진 항목이 있으면 실패한다.
 // ---------------------------------------------------------------------------
 val checkPubApk = tasks.register("checkPubApk") {
     description = "Fails if a pub APK contains files derived from the original game"
