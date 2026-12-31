@@ -138,6 +138,10 @@ public:
     bool CheatOn(Cheat c) const { return (cheats_.load(std::memory_order_relaxed) & static_cast<std::uint32_t>(c)) != 0; }
     std::uint32_t Cheats() const { return cheats_.load(std::memory_order_relaxed); }
     void SetCheats(std::uint32_t bits) { cheats_.store(bits & kAllCheats, std::memory_order_relaxed); }
+    // 치트의 "타나토스의 구슬 얻기" (cheats.h). 어느 스레드에서나 걸고, 필드가 받아 간다.
+    void RequestOrbGift() { orb_gift_.store(true, std::memory_order_relaxed); }
+    bool OrbGiftPending() const { return orb_gift_.load(std::memory_order_relaxed); }
+    bool TakeOrbGift() { return orb_gift_.exchange(false, std::memory_order_relaxed); }
     int music_volume = 127;  // 0x00071644 (0~127)
     int sfx_volume = 64;     // 0x00071648 (0~64)
     void ApplyVolumeLevels();  // 단계 -> 음량 (표 0x00071524 / 0x0007152B)
@@ -172,6 +176,7 @@ private:
     std::optional<formats::ImageBank> image_bank_;
     std::optional<formats::Font> font_;
     std::atomic<std::uint32_t> cheats_{0};
+    std::atomic<bool> orb_gift_{false};
     std::optional<formats::ImageBank> common_;
     std::optional<formats::LeImage> original_exe_;
     std::map<std::uint32_t, std::uint32_t> original_at_;  // 문구 주소 -> 이 판에서 찾은 주소

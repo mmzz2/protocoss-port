@@ -38,6 +38,10 @@ void Field::Frame() {
         CheckInspect();
         TalkToPerson();
     }
+    // 치트: 걸어 둔 타나토스의 구슬을 스크립트의 획득 명령(0x11)과 같은 알림으로 준다
+    if (step_ == 0 && e_.TakeOrbGift()) {
+        GainNotice(kOrbGiftWeapon, 1, 1);
+    }
     UpdatePeople();
     UpdatePlayer();
     ScrollMove(dir_);

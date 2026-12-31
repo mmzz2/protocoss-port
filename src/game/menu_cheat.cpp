@@ -133,24 +133,27 @@ void Menu::DrawBar(int x, int y, const std::vector<std::uint8_t>& bar) {
 }
 
 // 치트 화면: 위·아래로 고르고, 확인·스페이스·좌우로 켜고 끈다. Esc 로 메뉴로 돌아간다.
-// 값은 엔진에 바로 쓰고, 앱이 설정 파일에 남긴다.
+// 값은 엔진에 바로 쓰고, 앱이 설정 파일에 남긴다. 마지막 줄은 타나토스의 구슬 얻기로, 고르면 걸어 두고
+// 메뉴를 닫아 필드로 돌아가면 받는다.
 void Menu::Cheats() {
-    const int n = static_cast<int>(kCheatList.size());
+    const int toggles = static_cast<int>(kCheatList.size());
+    const int n = toggles + 1;
     int sel = 0;
     while (true) {
         const std::uint32_t bits = e_.Cheats();
         for (int i = 0; i < n; ++i) {
-            const int y = 0x26 + i * 0x10;  // 11줄이 화면(0x10~0xD8)에 들어가게
-            const CheatInfo& c = kCheatList[static_cast<std::size_t>(i)];
-            const int value = CheatValue(bits, c);
-            const bool on = value != 0;
+            const int y = 0x23 + i * 0x0F;  // 제목(0x11~0x20) 아래로 12줄이 화면(바닥 0xD8)에 들어가게
+            const bool gift = i == toggles;
+            const CheatInfo* c = gift ? nullptr : &kCheatList[static_cast<std::size_t>(i)];
+            const int value = gift ? 0 : CheatValue(bits, *c);
+            const bool on = gift ? e_.OrbGiftPending() : value != 0;
             const std::uint8_t label_color = i == sel ? 0x50 : 0xD3;
             if (i == sel) {
                 e_.DrawTextShadow(0x1C, y, ">", 0x50, D());
             }
-            e_.DrawTextShadow(0x2C, y, formats::Utf8ToJohab(kCheatList[static_cast<std::size_t>(i)].label), label_color, D());
+            e_.DrawTextShadow(0x2C, y, formats::Utf8ToJohab(gift ? kOrbGiftLabel : c->label), label_color, D());
             // 값은 오른쪽 끝(0x138)에 맞춘다. 조합형 한글은 2바이트에 16픽셀, ASCII 는 8픽셀.
-            const std::string text = formats::Utf8ToJohab(CheatValueName(c, value));
+            const std::string text = formats::Utf8ToJohab(gift ? (on ? "예약됨" : "받기") : CheatValueName(*c, value));
             int width = 0;
             for (std::size_t k = 0; k < text.size(); ++k) {
                 if (static_cast<std::uint8_t>(text[k]) >= 0x80) {
@@ -176,6 +179,10 @@ void Menu::Cheats() {
             sel = (sel + 1) % n;
         } else if (key == 0x1C || key == 0x39 || key == 0x4B || key == 0x4D) {
             Sfx(8);
+            if (sel == toggles) {
+                e_.RequestOrbGift();
+                continue;
+            }
             const CheatInfo& c = kCheatList[static_cast<std::size_t>(sel)];
             const int dir = key == 0x4B ? -1 : 1;
             e_.SetCheats(SetCheatValue(bits, c, (CheatValue(bits, c) + dir + c.choices) % c.choices));

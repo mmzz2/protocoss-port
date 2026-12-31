@@ -30,10 +30,13 @@ public:
     bool Available() const { return font_.has_value(); }
 
     bool IsOpen() const { return open_; }
-    void Open(const Settings& current);
+    // gift_pending: 타나토스의 구슬 얻기가 이미 걸려 있는지 (그 줄에 "예약됨" 으로 보인다)
+    void Open(const Settings& current, bool gift_pending = false);
     void Close() { open_ = false; }
     // 지금 화면의 값 (열려 있는 동안 바뀐다)
     const Settings& Values() const { return values_; }
+    // 타나토스의 구슬 얻기를 골랐는지 (닫을 때 엔진에 건다)
+    bool GiftRequested() const { return gift_; }
 
     // 열려 있을 때 입력을 처리한다. 값이 바뀌면 true.
     bool HandleEvent(SDL_Renderer* renderer, const SDL_Event& event);
@@ -52,6 +55,7 @@ private:
     bool open_ = false;
     Settings values_;
     int cursor_ = 0;
+    bool gift_ = false;
     int stick_y_ = 0;  // 스틱 세로 방향 (-1, 0, 1): 기울일 때 한 번만 움직인다
     std::map<std::string, SDL_Texture*> cache_;
     SDL_Renderer* cache_owner_ = nullptr;

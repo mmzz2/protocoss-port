@@ -11,15 +11,16 @@ namespace {
 
 // 판의 자리 (논리 좌표 320x240)
 constexpr float kPanelX = 40, kPanelW = 240;
-constexpr float kRowH = 16;
-constexpr float kTitleY = 6;
-constexpr float kFirstRowY = 26;
+constexpr float kRowH = 15;  // 14줄이 논리 화면(높이 240)에 들어가게
+constexpr float kTitleY = 5;
+constexpr float kFirstRowY = 24;
 constexpr int kStickOn = 16000, kStickOff = 11000;
 
-// 줄: 0 터치 조작, 1..N 치트, N+1 닫기
+// 줄: 0 터치 조작, 1..N 치트, N+1 타나토스의 구슬 얻기, N+2 닫기
 constexpr int kCheatRows = static_cast<int>(game::kCheatList.size());
 constexpr int kTouchRow = 0;
-constexpr int kCloseRow = kCheatRows + 1;
+constexpr int kGiftRow = kCheatRows + 1;
+constexpr int kCloseRow = kCheatRows + 2;
 
 const char* const kTouchModes[3] = {"보임", "흐림", "숨김"};
 
@@ -33,8 +34,9 @@ SettingsScreen::~SettingsScreen() {
     }
 }
 
-void SettingsScreen::Open(const Settings& current) {
+void SettingsScreen::Open(const Settings& current, bool gift_pending) {
     values_ = current;
+    gift_ = gift_pending;
     open_ = true;
     stick_y_ = 0;
 }
@@ -47,6 +49,9 @@ std::string SettingsScreen::Label(int row) const {
     if (row == kTouchRow) {
         return "터치 조작";
     }
+    if (row == kGiftRow) {
+        return game::kOrbGiftLabel;
+    }
     if (row == kCloseRow) {
         return "닫기";
     }
@@ -56,6 +61,9 @@ std::string SettingsScreen::Label(int row) const {
 std::string SettingsScreen::Value(int row) const {
     if (row == kTouchRow) {
         return kTouchModes[std::clamp(values_.touch_mode, 0, 2)];
+    }
+    if (row == kGiftRow) {
+        return gift_ ? "예약됨" : "받기";
     }
     if (row == kCloseRow) {
         return "";
@@ -68,6 +76,10 @@ bool SettingsScreen::Toggle(int row, int dir) {
     if (row == kTouchRow) {
         values_.touch_mode = (values_.touch_mode + dir + 3) % 3;
         return true;
+    }
+    if (row == kGiftRow) {
+        gift_ = true;
+        return false;
     }
     if (row == kCloseRow) {
         open_ = false;

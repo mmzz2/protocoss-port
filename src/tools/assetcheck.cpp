@@ -1160,7 +1160,8 @@ int CommandSettingsScreen(const fs::GameData& data, const char* out_path, int do
             rgb.push_back(static_cast<std::uint8_t>(row[x]));
         }
     }
-    std::printf("cheats after toggle: 0x%x, touch %d\n", screen.Values().cheats, screen.Values().touch_mode);
+    std::printf("cheats after toggle: 0x%x, touch %d, orb gift %d\n", screen.Values().cheats, screen.Values().touch_mode,
+                screen.GiftRequested() ? 1 : 0);
     SDL_DestroyRenderer(renderer);
     SDL_DestroySurface(surface);
     const std::string header = "P6\n320 240\n255\n";
