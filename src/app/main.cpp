@@ -173,13 +173,16 @@ void OpenSettings(App& app) {
         return;
     }
     ReleaseInputs(app);
-    app.settings_screen.Open(app.settings);
+    app.settings_screen.Open(app.settings, app.engine && app.engine->OrbGiftPending());
     app.mixer.SetPaused(true);
 }
 
 void CloseSettings(App& app) {
     app.settings_screen.Close();
     ApplySettings(app, app.settings_screen.Values());
+    if (app.engine && app.settings_screen.GiftRequested()) {
+        app.engine->RequestOrbGift();
+    }
     app.settings.Save(app.save_dir);
     ReleaseInputs(app);
     app.mixer.SetPaused(app.paused);

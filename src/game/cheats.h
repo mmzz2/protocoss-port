@@ -44,6 +44,12 @@ inline constexpr std::array<CheatInfo, 11> kCheatList = {{
 
 inline constexpr std::uint32_t kAllCheats = (1u << 12) - 1;
 
+// 켜고 끄는 값이 아니라 한 번 실행하는 항목: 타나토스의 구슬(무기 번호 174, 구슬 12)을 하나 얻는다.
+// 원본은 이 구슬을 데이터에만 두고 주는 곳이 없다 (스크립트 획득 명령, 상점, 시작 데이터 어디에도 없다).
+// 설정 화면이나 메뉴의 치트 화면에서 고르면 걸어 두고, 필드로 돌아오면 원본 획득 알림과 함께 준다.
+inline constexpr const char* kOrbGiftLabel = "타나토스의 구슬 얻기";
+inline constexpr int kOrbGiftWeapon = 174;
+
 // 무작위 전투 빈도 단계: 0 그대로, 1 절반, 2 4분의 1, 3 8분의 1
 inline int EncounterLevel(std::uint32_t bits) {
     return ((bits & static_cast<std::uint32_t>(Cheat::kFewerBattles)) ? 1 : 0) |
