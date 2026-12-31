@@ -10,9 +10,11 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.DocumentsContract;
+import android.graphics.Typeface;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -107,7 +109,33 @@ public class ImportActivity extends Activity {
         status.setGravity(Gravity.CENTER);
         status.setPadding(0, pad / 2, 0, 0);
         layout.addView(status);
+
+        Button licenses = new Button(this);
+        licenses.setText(R.string.import_licenses);
+        licenses.setOnClickListener(v -> showLicenses());
+        layout.addView(licenses);
         setContentView(layout);
+    }
+
+    // 라이선스 고지 (assets/NOTICE.txt = data/NOTICE.txt): 이 프로젝트(MIT), SDL3(zlib), ymfm(BSD 3-Clause)
+    private void showLicenses() {
+        String text;
+        try {
+            text = readAsset("NOTICE.txt");
+        } catch (IOException e) {
+            text = e.toString();
+        }
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(11);
+        view.setTypeface(Typeface.MONOSPACE);
+        view.setTextIsSelectable(true);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        view.setPadding(pad, pad, pad, pad);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(view);
+        new AlertDialog.Builder(this).setTitle(R.string.import_licenses).setView(scroll)
+                .setPositiveButton(android.R.string.ok, null).show();
     }
 
     private void startGame() {
