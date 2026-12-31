@@ -38,9 +38,12 @@ void Field::Frame() {
         CheckInspect();
         TalkToPerson();
     }
-    // 치트: 걸어 둔 타나토스의 구슬을 스크립트의 획득 명령(0x11)과 같은 알림으로 준다
+    // 치트: 걸어 둔 타나토스의 구슬을 스크립트의 획득 명령(0x11)과 같은 알림으로 준다. 알림은 마지막 장면의
+    // 어두운 띠를 보이는 페이지에 남기므로, 원본 스크립트가 0x11 다음에 언제나 부르는 대화창 닫기(0x18)로
+    // 두 페이지를 다 지운다 (빠뜨리면 띠가 한 페이지에만 남아 깜빡인다).
     if (step_ == 0 && e_.TakeOrbGift()) {
         GainNotice(kOrbGiftWeapon, 1, 1);
+        CloseTextBox();
     }
     UpdatePeople();
     UpdatePlayer();
